@@ -1,9 +1,12 @@
 import json
+import re
 from datetime import date
-from typing import Literal
+from math import isfinite
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
+from typing_extensions import NotRequired, TypedDict
 
 
 class Input(BaseModel):
@@ -33,23 +36,75 @@ class ProjectEdit(ProjectFields):
     expected_version: int = Field(ge=1)
 
 
-class RecordFields(Input):
-    title: str = Field(min_length=1, max_length=200)
-    experiment_date: date
-    project_id: str | None = Field(default=None, min_length=1, max_length=100)
+class InsightCorrection(Input):
+    score: int = Field(strict=True, ge=0, le=100)
+    expected_version: int = Field(strict=True, ge=1)
+    expected_project_version: int = Field(strict=True, ge=1)
+    expected_model_version: int = Field(strict=True, ge=1)
+
+
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class RecordField(TypedDict):
+    __pydantic_config__ = ConfigDict(extra="forbid")
+    type: Literal["text", "number", "date", "checkbox", "single", "multiple", "table", "section"]
+    label: Label
+    unit: NotRequired[Annotated[str, Field(max_length=40)]]
+    options: NotRequired[Annotated[list[Label], Field(min_length=1, max_length=100)]]
+    columns: NotRequired[Annotated[list[Label], Field(min_length=1, max_length=24)]]
+    value: NotRequired[str | StrictBool | list[str] | list[list[str]]]
+
+
+def validate_field(field):
+    kind = field["type"]
+    if ("options" in field) != (kind in ("single", "multiple")) or ("columns" in field) != (kind == "table"):
+        raise ValueError("选择字段须提供选项，表格须提供列名")
+    names = field.get("options", field.get("columns", []))
+    if len(names) != len(set(names)):
+        raise ValueError("选项或列名不能重复")
+    if "value" not in field:
+        return
+    value = field["value"]
+    if kind == "table":
+        if not isinstance(value, list) or len(value) > 200 or any(
+                not isinstance(row, list) or len(row) != len(names) or any(len(cell) > 2000 for cell in row) for row in value):
+            raise ValueError("表格须与列名对应，最多 200 行，每格最多 2000 字")
+    elif kind == "multiple":
+        if not isinstance(value, list) or any(choice not in names for choice in value) or len(set(value)) != len(value):
+            raise ValueError("多选值须来自选项且不能重复")
+    elif kind == "checkbox":
+        if not isinstance(value, bool):
+            raise ValueError("勾选框仅接受布尔值")
+    elif not isinstance(value, str) or len(value) > 30000:
+        raise ValueError("字段值须为不超过 30000 字的文本")
+    elif value:
+        if kind == "number" and (not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", value, re.ASCII)
+                                 or not isfinite(float(value))):
+            raise ValueError("请填写有效数字")
+        if kind == "date" and date.fromisoformat(value).isoformat() != value:
+            raise ValueError("请填写有效日期")
+        if kind == "section" or (kind == "single" and value not in names):
+            raise ValueError("字段值不符合字段定义")
+
+
+class RecordContent(Input):
     kind: Literal["experiment", "observation", "discussion", "note"] = "experiment"
     body: dict = Field(default_factory=lambda: {"type": "doc", "content": [{"type": "paragraph"}]})
     conditions: str = Field(default="", max_length=30000)
     results: str = Field(default="", max_length=30000)
     thoughts: str = Field(default="", max_length=30000)
     next_steps: str = Field(default="", max_length=30000)
+    fields: list[RecordField] = Field(default_factory=list, max_length=100)
 
-    @field_validator("title")
+    @field_validator("fields")
     @classmethod
-    def title_not_blank(cls, value):
-        if not value.strip():
-            raise ValueError("请输入记录标题")
-        return value.strip()
+    def valid_fields(cls, fields):
+        if len(json.dumps(fields, ensure_ascii=False)) > 2_000_000:
+            raise ValueError("自定义字段内容过长")
+        for field in fields:
+            validate_field(field)
+        return fields
 
     @field_validator("body")
     @classmethod
@@ -82,6 +137,39 @@ class RecordFields(Input):
         return value
 
 
+class RecordTemplateCreate(RecordContent):
+    name: str = Field(min_length=1, max_length=80)
+    request_id: UUID
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("请输入模板名称")
+        return value.strip()
+
+
+class RecordFields(RecordContent):
+    title: str = Field(min_length=1, max_length=200)
+    experiment_date: date
+    project_id: str | None = Field(default=None, min_length=1, max_length=100)
+    predecessor_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=100)
+
+    @field_validator("predecessor_ids")
+    @classmethod
+    def distinct_predecessors(cls, ids):
+        if len(ids) != len(set(ids)):
+            raise ValueError("前序记录不能重复")
+        return ids
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("请输入记录标题")
+        return value.strip()
+
+
 class RecordCreate(RecordFields):
     request_id: UUID
 
@@ -102,3 +190,27 @@ def plain_text(node):
         return "\n"
     text = "".join(plain_text(child) for child in node.get("content", []))
     return text + ("\n" if node.get("type") in {"paragraph", "heading", "listItem", "codeBlock"} else "")
+
+
+def field_lines(fields):
+    for field in fields:
+        value = field.get("value")
+        if not value:
+            continue
+        label = field["label"]
+        if field["type"] == "table":
+            for row in value:
+                cells = [f"{name}：{cell.strip()}" for name, cell in zip(field["columns"], row) if cell.strip()]
+                if cells:
+                    yield label + " · " + "，".join(cells)
+        else:
+            if field["type"] == "multiple":
+                value = "、".join(value)
+            elif field["type"] == "checkbox":
+                value = "已勾选"
+            if value.strip():
+                yield f"{label}：{value.strip()} {field.get('unit', '')}".rstrip()
+
+
+def record_text(body, fields):
+    return "\n".join([plain_text(body).strip(), *field_lines(fields)]).strip()

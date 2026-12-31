@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Float, ForeignKey, Integer, JSON, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -26,6 +26,21 @@ class Project(Base):
     updated_at: Mapped[str] = mapped_column(String)
 
 
+class Paper(Base):
+    __tablename__ = "project_papers"
+    __table_args__ = (UniqueConstraint("project_id", "digest"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    digest: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(240))
+    filename: Mapped[str] = mapped_column(String(255))
+    pages: Mapped[int] = mapped_column(Integer)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[str] = mapped_column(String)
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    chunks: Mapped[list] = mapped_column(JSON, deferred=True)
+
+
 class Record(Base):
     __tablename__ = "records"
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -36,6 +51,8 @@ class Record(Base):
     kind: Mapped[str] = mapped_column(String, default="experiment")
     body: Mapped[dict] = mapped_column(JSON)
     plain_text: Mapped[str] = mapped_column(Text, default="")
+    fields: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    predecessor_ids: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     conditions: Mapped[str] = mapped_column(Text, default="")
     results: Mapped[str] = mapped_column(Text, default="")
     thoughts: Mapped[str] = mapped_column(Text, default="")
@@ -44,6 +61,22 @@ class Record(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[str] = mapped_column(String)
     updated_at: Mapped[str] = mapped_column(String)
+
+
+class RecordTemplate(Base):
+    __tablename__ = "record_templates"
+    __table_args__ = (UniqueConstraint("workspace_id", "name"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"))
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String, default="experiment")
+    body: Mapped[dict] = mapped_column(JSON)
+    fields: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    conditions: Mapped[str] = mapped_column(Text, default="")
+    results: Mapped[str] = mapped_column(Text, default="")
+    thoughts: Mapped[str] = mapped_column(Text, default="")
+    next_steps: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[str] = mapped_column(String)
 
 
 class Revision(Base):
@@ -93,6 +126,15 @@ class AssistantState(Base):
     __tablename__ = "assistant_state"
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
     conversation_id: Mapped[str | None] = mapped_column(ForeignKey("conversations.id"), nullable=True)
+
+
+class InsightModel(Base):
+    __tablename__ = "project_insight_models"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    weights: Mapped[dict] = mapped_column(JSON)
+    bias: Mapped[float] = mapped_column(Float)
+    feedback: Mapped[dict] = mapped_column(JSON)
 
 
 class Tracking(Base):

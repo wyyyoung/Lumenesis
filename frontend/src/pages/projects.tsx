@@ -1,41 +1,41 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Form, Input, Modal, Select, Tabs, message } from "antd";
+import { Alert, Button, Form, Input, Modal, Select, message } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
-  CircleHelp,
   ClipboardCheck,
-  FlaskConical,
   FolderOpen,
   GitBranch,
-  Leaf,
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Target,
 } from "lucide-react";
-import {
-  api,
-  formatDate,
-  params,
-  write,
-  type Project,
-  type RecordItem,
-} from "../api";
+import { api, formatDate, params, write, type Project } from "../api";
 import {
   CardTitle,
   Empty,
   Failure,
-  FeatureCard,
   Loading,
   PageTitle,
   Status,
 } from "../components";
 import { NotificationPanel, TrackingCard } from "../research";
+
+import { useInsights } from "../insights-api";
+import { ThoughtGraph } from "../thought-graph";
+import { ValuePanel } from "../value-panel";
+import { QuickEntry } from "../quick-entry";
+import { usePapers, useEvidence } from "../literature-api";
+import { PaperDrawer, ProjectLibrary, RecordLiterature } from "../literature";
 
 const projectStatuses = [
   { value: "", label: "全部状态" },
@@ -48,7 +48,7 @@ type Fields = Pick<
   "name" | "description" | "goal" | "criteria" | "status"
 >;
 
-function ProjectModal({
+export function ProjectModal({
   open,
   onClose,
   project,
@@ -209,8 +209,8 @@ export default function ProjectsPage() {
     <>
       <PageTitle
         eyebrow="RESEARCH PROJECTS"
-        title="每一个问题，都值得探索。"
-        description="围绕研究目标，让实验、证据与思考逐步汇聚。"
+        title="我的课题"
+        description="选择课题，记录实验并查看 3D 思维链与价值评分。"
         action={
           <Button
             type="primary"
@@ -305,148 +305,277 @@ export default function ProjectsPage() {
 
 export function ProjectDetailPage() {
   const { id } = useParams();
-  const [edit, setEdit] = useState(false);
-  const [tab, setTab] = useState("overview");
   const result = useQuery({
     queryKey: ["project", id],
     queryFn: () => api<Project>("/projects/" + id),
   });
-  const records = useQuery({
-    queryKey: ["records", "project", id],
-    queryFn: () => api<RecordItem[]>("/records" + params({ project_id: id })),
-  });
   if (result.isPending) return <Loading />;
   if (result.isError)
     return <Failure error={result.error} retry={result.refetch} />;
-  const project = result.data;
-  const recordsArea = (
-    <section className="card">
-      <CardTitle
-        icon={BookOpen}
-        title="课题实验记录"
-        extra={
-          <Link to={"/records/new?project=" + id}>
-            <Button icon={<Plus size={15} />}>记录实验</Button>
-          </Link>
-        }
-      />
-      {records.isPending ? (
-        <Loading />
-      ) : records.isError ? (
-        <Failure error={records.error} retry={records.refetch} />
-      ) : records.data.length ? (
-        <div className="recent-records">
-          {records.data.map((record) => (
-            <Link
-              className="record-row"
-              to={"/records/" + record.id}
-              key={record.id}
-            >
-              <span className="row-icon">
-                <BookOpen size={19} />
-              </span>
-              <div className="row-main">
-                <h3>{record.title}</h3>
-                <p>
-                  {record.experiment_date} · {record.excerpt || "实验记录"}
-                </p>
-              </div>
-              <Status value={record.status} />
-              <ArrowUpRight size={16} />
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <Empty
-          title="在这里积累课题的第一条证据"
-          to={"/records/new?project=" + id}
-          action="记录一次实验"
-        />
-      )}
-    </section>
+  return <ProjectSpace key={id} project={result.data} />;
+}
+
+function ProjectSpace({ project }: { project: Project }) {
+  const [url, setUrl] = useSearchParams();
+  const [edit, setEdit] = useState(false);
+  const [tab, setTab] = useState(
+    url.get("tab") === "literature" ? "literature" : "overview",
   );
+  const focus = url.get("record");
+  function setFocus(id: string) {
+    const next = new URLSearchParams(url);
+    next.set("record", id);
+    next.delete("tab");
+    // The continuation link must already target this node on the next click.
+    setUrl(next, { replace: true, preventScrollReset: true, flushSync: true });
+  }
+  const [paperId, setPaperId] = useState<string>();
+  const library = usePapers(project.id);
+  const evidence = useEvidence(project.id);
+  const papers = library.data ?? [];
+  const insights = useInsights(project.id);
+  const items = insights.data?.items || [];
+  const selected = items.find((item) => item.record_id === focus) ?? items[0];
+  const isOverview = tab === "overview";
+  const section =
+    tab === "questions" ? "thoughts" : tab === "methods" ? "conditions" : null;
+  const rows = section
+    ? items.filter((item) => item.excerpts?.[section] || item[section].trim())
+    : items;
+
+  function focusRecord(id: string) {
+    setFocus(id);
+    setTab("overview");
+    requestAnimationFrame(() =>
+      document
+        .getElementById("project-chain")
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  }
+
   return (
-    <>
+    <div className="project-space">
       <Link className="back-link" to="/projects">
         <ArrowLeft size={15} />
         全部课题
       </Link>
-      <PageTitle
-        eyebrow="RESEARCH PROJECT"
-        title={project.name}
-        description={project.description}
-        action={
-          <Button icon={<Pencil size={15} />} onClick={() => setEdit(true)}>
-            编辑课题
-          </Button>
-        }
-      />
-      <div className="detail-meta">
+      <div className="project-heading">
+        <h1>{project.name}</h1>
         <Status value={project.status} />
-        <span>建立于 {formatDate(project.created_at)}</span>
-        <span>{records.data?.length ?? "—"} 条实验记录</span>
+        <Button
+          icon={<Pencil size={15} />}
+          type="text"
+          onClick={() => setEdit(true)}
+        >
+          编辑课题
+        </Button>
       </div>
-      <TrackingCard project={project} />
-      <Tabs
-        activeKey={tab}
-        onChange={setTab}
-        items={[
+      {project.description && (
+        <p className="project-about">{project.description}</p>
+      )}
+      <div className="project-tabs" role="tablist" aria-label="课题内容">
+        {[
           { key: "overview", label: "课题概览" },
-          { key: "experiments", label: "实验与计划" },
+          { key: "experiments", label: "实验与计划 · " + items.length },
+          { key: "literature", label: "文献库 · " + papers.length },
           { key: "questions", label: "研究问题与判断" },
           { key: "methods", label: "方法与经验" },
-        ]}
+        ].map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            tabIndex={tab === key ? 0 : -1}
+            onClick={() => setTab(key)}
+            onKeyDown={(event) => {
+              const button = event.currentTarget;
+              const next =
+                event.key === "ArrowRight"
+                  ? (button.nextElementSibling ??
+                    button.parentElement?.firstElementChild)
+                  : event.key === "ArrowLeft"
+                    ? (button.previousElementSibling ??
+                      button.parentElement?.lastElementChild)
+                    : undefined;
+              if (next instanceof HTMLButtonElement) {
+                next.focus();
+                next.click();
+              }
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div hidden={tab === "literature"}>
+        <QuickEntry
+          projectId={project.id}
+          onCreated={(record) => focusRecord(record.id)}
+        />
+      </div>
+      <PaperDrawer
+        paper={papers.find((paper) => paper.id === paperId)}
+        projectId={project.id}
+        records={items}
+        evidence={evidence.data?.items || []}
+        onClose={() => setPaperId(undefined)}
       />
-      {tab === "overview" && (
+      {tab === "literature" ? (
+        <ProjectLibrary projectId={project.id} onPaper={setPaperId} />
+      ) : insights.isPending ? (
+        <Loading />
+      ) : insights.isError ? (
+        <Failure error={insights.error} retry={insights.refetch} />
+      ) : (
         <>
-          <div className="two-columns">
-            <section className="card goal-card">
+          {isOverview && (
+            <section id="project-chain">
+              <CardTitle
+                icon={GitBranch}
+                title="3D 思维链"
+                extra={
+                  <button
+                    type="button"
+                    className="open-library"
+                    onClick={() => setTab("literature")}
+                  >
+                    <BookOpen size={15} /> {papers.length} 篇文献 ·{" "}
+                    {items.length} 条记录 <ArrowUpRight size={14} />
+                  </button>
+                }
+              />
+              <div className="insight-grid">
+                <ThoughtGraph
+                  project={project}
+                  items={items}
+                  selectedId={selected?.record_id}
+                  onSelect={setFocus}
+                  papers={papers}
+                  evidence={evidence.data?.items || []}
+                  onPaper={setPaperId}
+                />
+                {selected ? (
+                  <ValuePanel
+                    key={selected.record_id}
+                    data={insights.data}
+                    item={selected}
+                  />
+                ) : (
+                  <section className="card value-start">
+                    <CardTitle icon={ClipboardCheck} title="实验价值" />
+                    <p>
+                      写下第一条实验记录，保存后即可查看它与课题的联系和价值评分。
+                    </p>
+                    <p>
+                      本地 Agent
+                      从课题相关性、结果与证据、可复现性、解释与下一步四方面评估。你可以随时改分，校准本课题的评分权重。
+                    </p>
+                  </section>
+                )}
+              </div>
+              {selected && !!papers.length && (
+                <RecordLiterature
+                  key={selected.record_id}
+                  projectId={project.id}
+                  recordId={selected.record_id}
+                  onLibrary={() => setTab("literature")}
+                />
+              )}
+            </section>
+          )}
+          <section className="project-log">
+            <CardTitle
+              icon={BookOpen}
+              title={
+                section === "thoughts"
+                  ? "想法与解释"
+                  : section === "conditions"
+                    ? "实验条件与方法"
+                    : "课题实验记录"
+              }
+              extra={
+                <Link
+                  className="graph-link"
+                  to={"/records/new?project=" + project.id}
+                >
+                  <Plus size={16} />
+                  记录实验
+                </Link>
+              }
+            />
+            {rows.length ? (
+              rows.map((item) => (
+                <div
+                  className={
+                    "project-line" +
+                    (isOverview && selected?.record_id === item.record_id
+                      ? " selected"
+                      : "")
+                  }
+                  key={item.record_id}
+                >
+                  <Link className="row-main" to={"/records/" + item.record_id}>
+                    <h3>{item.title}</h3>
+                    <p>
+                      {item.experiment_date} ·{" "}
+                      {section
+                        ? item.excerpts?.[section] || item[section]
+                        : item.results ||
+                          item.plain_text ||
+                          item.conditions ||
+                          "实验记录"}
+                    </p>
+                  </Link>
+                  <Status value={item.status} />
+                  <button
+                    type="button"
+                    onClick={() => focusRecord(item.record_id)}
+                    aria-label={
+                      "查看评分 " + item.title + " " + item.score + " 分"
+                    }
+                  >
+                    <span>
+                      {item.manual_score === null ? "Agent" : "我的评分"}
+                    </span>
+                    <strong>{item.score} 分</strong>
+                    <ArrowUpRight size={14} />
+                  </button>
+                </div>
+              ))
+            ) : (
+              <p className="muted">
+                {section
+                  ? "还没有填写此项的记录。"
+                  : "你也可以点击“记录实验”进入完整编辑器。"}
+              </p>
+            )}
+          </section>
+        </>
+      )}
+      {isOverview && (
+        <>
+          <div className="two-columns project-context">
+            <section className="card">
               <CardTitle icon={Target} title="研究目标" />
               <p className="long-text">
-                {project.goal || "从这个课题中，你希望找到怎样的答案？"}
+                {project.goal || "编辑课题，添加研究目标。"}
               </p>
-            </section>
-            <section className="card">
               <CardTitle icon={ClipboardCheck} title="评价标准" />
               <p className="long-text">
-                {project.criteria || "记录用来评价实验结果的指标与条件。"}
+                {project.criteria || "添加评价指标和判定条件。"}
               </p>
             </section>
+            <TrackingCard project={project} />
           </div>
-          <div className="detail-columns">
-            <div>{recordsArea}</div>
-            <NotificationPanel projectId={project.id} />
-          </div>
+          <NotificationPanel projectId={project.id} />
         </>
-      )}
-      {tab === "experiments" && (
-        <>
-          {recordsArea}
-          <div className="two-columns spaced">
-            <FeatureCard icon={FlaskConical} title="验证计划" tall />
-            <FeatureCard icon={GitBranch} title="实验流程" tall />
-          </div>
-        </>
-      )}
-      {tab === "questions" && (
-        <div className="two-columns">
-          <FeatureCard icon={CircleHelp} title="待验证的研究问题" tall />
-          <FeatureCard icon={GitBranch} title="判断与证据" tall />
-          <FeatureCard icon={ClipboardCheck} title="验证结果" />
-          <FeatureCard icon={Target} title="影响复查" />
-        </div>
-      )}
-      {tab === "methods" && (
-        <div className="two-columns">
-          <FeatureCard icon={Leaf} title="研究方法" tall />
-          <FeatureCard icon={Sparkles} title="已积累的经验" tall />
-        </div>
       )}
       <ProjectModal
         open={edit}
         onClose={() => setEdit(false)}
         project={project}
       />
-    </>
+    </div>
   );
 }

@@ -9,12 +9,12 @@ import {
   FlaskConical,
   FolderOpen,
   LayoutDashboard,
-  Leaf,
+  PanelLeft,
   Menu,
   Plus,
   Search,
   Settings2,
-  Sprout,
+  SquarePen,
   Sparkles,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -38,7 +38,34 @@ const navigation = [
   },
 ];
 
+export function LumenMark({ size = 34 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        fill="#a885ff"
+        d="M22 3a2 2 0 0 1 4 0C28 15 33 20 45 22a2 2 0 0 1 0 4C33 28 28 33 26 45a2 2 0 0 1-4 0C20 33 15 28 3 26a2 2 0 0 1 0-4C15 20 20 15 22 3Z"
+      />
+      <path
+        fill="#78edf8"
+        d="M24 3v21L3 24C16 22 22 16 24 3Zm0 42V24h21C32 26 26 32 24 45Z"
+      />
+      <circle cx="38" cy="9" r="4" fill="#ff85d0" />
+    </svg>
+  );
+}
+
 export function Layout() {
+  const [collapsed, setCollapsed] = useState(false);
+  const projects = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => api<Project[]>("/projects"),
+  });
   const [mobile, setMobile] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -60,52 +87,79 @@ export function Layout() {
     setMobile(false);
     setSearchOpen(false);
   }, [location.pathname]);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const current =
     navigation.find(
       (item) => item.to !== "/" && location.pathname.startsWith(item.to),
     ) || navigation[0];
+  const newRecord = location.pathname.startsWith("/projects/")
+    ? "/records/new?project=" + location.pathname.split("/")[2]
+    : "/records/new";
   const sidebar = (
     <>
-      <NavLink to="/" className="brand">
-        <span className="brand-mark">
-          <Sprout size={30} strokeWidth={1.5} />
-        </span>
-        <span>
-          <strong>格物</strong>
-          <small>AN GENESIS</small>
-        </span>
+      <div className="brand-row">
+        <NavLink to="/" className="brand" aria-label="格物 Lumenesis">
+          <LumenMark />
+          <strong>Lumenesis</strong>
+        </NavLink>
+        <button
+          className="side-toggle"
+          aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <PanelLeft size={18} />
+        </button>
+      </div>
+      <NavLink className="new-note" to={newRecord} aria-label="新建记录">
+        <SquarePen size={18} />
+        <span>新建记录</span>
       </NavLink>
-      <div className="nav-caption">我的科研空间</div>
       <nav>
         {navigation.map(({ to, label, en, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
+            aria-label={label + " " + en}
+            title={label}
             end={to === "/"}
             className={({ isActive }) =>
               "nav-link" + (isActive ? " active" : "")
             }
           >
             <Icon size={20} strokeWidth={1.5} />
-            <span>
-              {label}
-              <small>{en}</small>
-            </span>
-            <ChevronRight className="nav-arrow" size={14} />
+            <span>{label}</span>
           </NavLink>
         ))}
       </nav>
-      <div className="sidebar-grow" />
-      <div className="sidebar-note">
-        <Leaf size={24} strokeWidth={1.2} />
-        <p>
-          让每一次探索
-          <br />
-          都有迹可循。
-        </p>
-        <span>OBSERVE. CONNECT. DISCOVER.</span>
+      <div className="side-projects">
+        <div className="nav-caption">最近课题</div>
+        {projects.data?.slice(0, 8).map((p) => (
+          <NavLink to={"/projects/" + p.id} key={p.id} title={p.name}>
+            <span />
+            {p.name}
+          </NavLink>
+        ))}
+        {!projects.data?.length && (
+          <NavLink to="/projects">
+            <Plus size={15} />
+            建立第一个课题
+          </NavLink>
+        )}
       </div>
-      <button className="workspace-button" onClick={() => setSettings(true)}>
+      <button
+        aria-label="工作区设置"
+        className="workspace-button"
+        onClick={() => setSettings(true)}
+      >
         <span className="avatar">我</span>
         <span>
           本地工作区<small>个人空间</small>
@@ -118,6 +172,7 @@ export function Layout() {
     <div
       className={
         "app" +
+        (collapsed ? " collapsed" : "") +
         (location.pathname.startsWith("/assistant") ? " assistant-app" : "")
       }
     >
@@ -127,7 +182,7 @@ export function Layout() {
         width={260}
         open={mobile}
         onClose={() => setMobile(false)}
-        styles={{ body: { padding: 0, background: "#5c4033" } }}
+        styles={{ body: { padding: 0, background: "#0c1223" } }}
       >
         <div className="mobile-sidebar">{sidebar}</div>
       </Drawer>
@@ -141,23 +196,24 @@ export function Layout() {
               icon={<Menu size={20} />}
               onClick={() => setMobile(true)}
             />
-            <span>我的科研空间</span>
+            <span>格物工作区</span>
             <ChevronRight size={13} />
             <strong>{current.label}</strong>
           </div>
           <div className="top-actions">
             <button
               className="global-search"
+              aria-label="搜索工作区"
               onClick={() => setSearchOpen(true)}
             >
               <Search size={17} />
               <span>搜索课题、记录与发现</span>
-              <kbd>⌕</kbd>
+              <kbd>Ctrl K</kbd>
             </button>
             <Button
               type="primary"
               icon={<Plus size={16} />}
-              onClick={() => navigate("/records/new")}
+              onClick={() => navigate(newRecord)}
             >
               新建记录
             </Button>
@@ -166,12 +222,6 @@ export function Layout() {
         <main className="page-content">
           <Outlet />
         </main>
-        <footer className="app-footer">
-          <span>溯光 · 格物</span>
-          <span>
-            让科研经验，生长为新的发现 <Sprout size={13} />
-          </span>
-        </footer>
       </div>
       <Modal
         title="搜索工作区"

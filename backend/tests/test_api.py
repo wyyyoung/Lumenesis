@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import main
 from app.database import Base, session
-from app.models import Revision
+from app.models import RecordTemplate, Revision, Workspace
 
 
 @pytest.fixture
@@ -81,6 +81,48 @@ def test_validation_and_unavailable_project(client):
     assert api.post("/api/v1/records", json=payload(body={"type": "doc", "content": [{"type": "text", "text": 123}]})).status_code == 422
     assert api.get("/api/v1/records/missing").status_code == 404
     assert api.get("/api/v1/records").json() == []
+
+
+def test_record_templates_are_reusable_snapshots(client):
+    api, _ = client
+    url = "/api/v1/record-templates"
+    content = {"kind": "observation", "body": payload()["body"], "conditions": "环境", "results": "读数",
+               "thoughts": "待解释", "next_steps": "复测"}
+    request = {"request_id": str(uuid4()), "name": "  观察表  ", **content}
+    created = api.post(url, json=request)
+    assert created.status_code == 201
+    template = created.json()
+    assert template["name"] == "观察表"
+    assert {key: template[key] for key in content} == content
+    assert api.post(url, json=request).json() == template
+    assert api.post(url, json={**request, "name": "别名"}).status_code == 409
+    assert api.post(url, json={**request, "request_id": str(uuid4()), "name": "观察表"}).status_code == 409
+    second = api.post(url, json={**request, "request_id": str(uuid4()), "name": "另一份"}).json()
+    assert api.get(url).json() == [second, template]
+    assert api.get("/api/v1/records").json() == []
+
+    record = api.post("/api/v1/records", json=payload(**content, title="今天的观察")).json()
+    assert api.delete(f"{url}/{template['id']}").status_code == 200
+    assert api.get(url).json() == [second]
+    assert api.get(f"/api/v1/records/{record['id']}").json() == record
+    assert len(api.get(f"/api/v1/records/{record['id']}/revisions").json()) == 1
+
+
+def test_record_template_validation_and_workspace(client):
+    api, factory = client
+    url = "/api/v1/record-templates"
+    request = {"request_id": str(uuid4()), "name": "观察表", "body": payload()["body"]}
+    for invalid in [{"name": " "}, {"name": "a" * 81}, {"kind": "invalid"}, {"conditions": "a" * 30001},
+                    {"body": {"type": "doc", "content": [{"type": "script"}]}}, {"project_id": "other"}]:
+        assert api.post(url, json={**request, **invalid}).status_code == 422
+    with factory() as db:
+        db.add(Workspace(id="other", name="其他工作区"))
+        db.flush()
+        db.add(RecordTemplate(id="hidden", workspace_id="other", name=request["name"], body=request["body"], created_at="2026-12-30"))
+        db.commit()
+    assert api.get(url).json() == []
+    assert api.delete(url + "/hidden").status_code == 404
+    assert api.post(url, json=request).status_code == 201
 
 
 def test_concurrent_updates_and_retry(client):

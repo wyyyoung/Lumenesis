@@ -150,7 +150,10 @@ export function Status({ value }: { value: string }) {
   );
 }
 export function UnsavedGuard({ dirty }: { dirty: boolean }) {
-  const blocker = useBlocker(dirty);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    dirty && (currentLocation.pathname !== nextLocation.pathname ||
+      !currentLocation.pathname.startsWith("/projects/")),
+  );
   useEffect(() => {
     const prevent = (event: BeforeUnloadEvent) => {
       if (dirty) {

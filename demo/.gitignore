@@ -1,0 +1,7 @@
+/runtime/
+/public/papers/
+/public/manifest.json
+/public/data/A-evaporation.csv
+/public/data/B-diffusion.csv
+/public/data/C-surface-tension.csv
+/.droplets-check-*/

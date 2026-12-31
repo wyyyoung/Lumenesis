@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12132e">
+  <title>物理化学演示库 · Lumenesis</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17213e;
+      --muted: #56647e;
+      --line: #e1e5f1;
+      --blue: #5255db;
+      --cyan: #007d89;
+      font: 15px/1.65 "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      background: #f5f6fc;
+    }
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100vh }
+    a, button { font: inherit; color: inherit; text-decoration: none; cursor: pointer }
+    a:hover { color: var(--blue) }
+    button { padding: 0; border: 0; background: none }
+    button:disabled { opacity: .32; cursor: default }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px }
+    h1, h2, h3, p { margin: 0; text-wrap: pretty }
+    h1, h2, h3 { line-height: 1.35; font-weight: 700 }
+    h1 { width: fit-content; font-size: clamp(28px, 2.7vw, 34px); letter-spacing: .025em }
+    h1 span {
+      color: var(--blue); background: linear-gradient(108deg, #484ed0, #8e43c1 65%, #c52f83);
+      background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    h2 { font-size: 24px }
+    p, small { color: var(--muted) }
+    svg { display: block; flex-shrink: 0 }
+    .wrap { width: min(1120px, 91%); margin: auto }
+    .row, .brand, nav, .action, .actions, .legend, .pager, .paper-links {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .row { justify-content: space-between }
+    header { background: #12132e; color: white }
+    header .row { height: 62px }
+    .brand { gap: 9px; font-size: 21px; font-weight: 700; letter-spacing: -.5px }
+    nav { gap: 26px; color: #dedff8; font-size: 14px }
+    nav a { display: inline-flex; gap: 7px; align-items: center }
+    nav svg { color: #b7b4ff }
+    header a:hover, header a:hover svg { color: #82efff }
+    main { padding: 28px 0 54px }
+    .intro { margin-bottom: 20px }
+    .intro p { margin-top: 6px; font-size: 14px; line-height: 1.65 }
+    .intro strong { color: #82436e; font-weight: 500 }
+    #D {
+      flex-wrap: wrap; margin-bottom: 18px; padding: 16px 20px; border: 1px solid var(--line);
+      background: linear-gradient(105deg, white, #efefff); border-radius: 16px;
+    }
+    #D h2 { font-size: 18px }
+    #D p { margin-top: 4px; font-size: 13px }
+    #D .actions { flex-wrap: wrap; flex-shrink: 1 }
+    #choices {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; background: white;
+      border-radius: 14px; padding: 5px; border: 1px solid var(--line);
+    }
+    #choices button {
+      display: flex; gap: 11px; align-items: center; justify-content: center;
+      color: var(--muted); padding: 10px 0; font-weight: 600; border-radius: 10px;
+    }
+    #choices button:hover { background: #f5f6fc }
+    #choices button[aria-pressed="true"] { color: #4144bd; background: linear-gradient(105deg, #e7ecff, #f1eaff) }
+    #choices b {
+      display: grid; place-items: center; width: 25px; height: 25px;
+      border-radius: 7px; font-size: 13px; background: #edf0f7;
+    }
+    #choices [aria-pressed="true"] b { color: white; background: linear-gradient(125deg, #5255db, #7944cd) }
+    .topic { padding: 24px 0 18px; gap: 25px }
+    .topic p { margin-top: 6px; font-size: 14px }
+    .actions { flex-shrink: 0; gap: 10px }
+    .action {
+      justify-content: center; gap: 8px; padding: 9px 15px; font-size: 14px;
+      border: 1px solid #d6d9e9; border-radius: 10px; background: white;
+    }
+    .action:hover { background: #ededff; color: #3f42c0; border-color: #c8c9fb }
+    .primary {
+      color: white; font-weight: 600; border-color: var(--blue); background: var(--blue);
+      box-shadow: 0 3px 8px #3737af1c;
+    }
+    .primary:hover { background: #4043c5; border-color: #4043c5; color: white }
+    .analysis, .references {
+      background: white; border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
+      box-shadow: 0 5px 18px #1c275008;
+    }
+    .analysis-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(315px, 33%) }
+    .plot {
+      --cyan: #63e7f4; --blue: #b9a3ff; --muted: #c3cae4;
+      padding: 24px 25px 17px; min-width: 0; color: white;
+      background: linear-gradient(128deg, #141631, #1b2045);
+    }
+    .plot h3, .references h2 { display: flex; gap: 9px; align-items: center; font-size: 18px }
+    .plot h3 svg { color: var(--cyan) }
+    .references h2 svg { color: var(--blue) }
+    .legend { color: var(--muted); font-size: 13px; gap: 18px }
+    .legend span { display: flex; align-items: center; gap: 7px }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cyan) }
+    .bar { width: 9px; height: 14px; border-block: 2px solid var(--blue); background: linear-gradient(var(--blue),var(--blue)) center/1.5px 100% no-repeat }
+    .axis { font-size: 13px }
+    #yLabel { margin-top: 17px }
+    #xLabel { text-align: center }
+    #plot { position: relative; height: 262px }
+    #plot svg { width: 100%; height: 100%; overflow: visible }
+    #plot text { font: 13px "Segoe UI", sans-serif; fill: var(--muted) }
+    .point {
+      position: absolute; width: 36px; height: 36px; transform: translate(-50%, -50%);
+      display: grid; place-items: center; border-radius: 50%;
+    }
+    .point::before {
+      content: ""; width: 7px; height: 7px; background: #181c3e; border-radius: 50%;
+      border: 2.5px solid var(--cyan);
+    }
+    .point[aria-pressed="true"]::before, .point:hover::before {
+      background: #ff78b9; border: 2px solid white; width: 10px; height: 10px;
+      box-shadow: 0 0 0 5px #ff78b936, 0 0 18px #ff78b990;
+    }
+    .hint { margin-top: 10px; font-size: 13px }
+    aside {
+      min-width: 0; padding: 22px 25px; border-left: 1px solid var(--line);
+      background: white;
+    }
+    #group { font-size: 16px }
+    .pager { font-size: 13px; gap: 8px; color: var(--muted) }
+    .pager button {
+      font: 21px/1 "Segoe UI", sans-serif; color: var(--ink);
+      width: 32px; height: 32px; background: white; border: 1px solid #d1d7e8; border-radius: 8px;
+    }
+    .pager button:enabled:hover { background: #ededff; color: var(--blue) }
+    #condition { margin: 13px 0 9px; font-size: 14px; color: var(--ink) }
+    .numbers, #repeats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+    .numbers b { display: block; font-size: clamp(27px, 2.4vw, 32px); color: var(--cyan); line-height: 1.3; letter-spacing: -.025em }
+    .numbers div:nth-child(2) b { color: var(--blue) }
+    #repeats { grid-template-columns: repeat(3, 1fr); margin: 14px 0; padding-block: 12px; border-block: 1px solid var(--line) }
+    #repeats b { display: block; font-size: 18px; font-weight: 600 }
+    #note, #record { font-size: 13px }
+    #record { display: inline-block; margin-top: 12px; color: var(--blue) }
+    #record:hover { text-decoration: underline }
+    #score {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: #ededff; color: #3f42c0; margin-top: 13px; padding: 8px 12px;
+      border-radius: 10px; font-size: 14px;
+    }
+    #score b { font-size: 18px; white-space: nowrap }
+    #score:hover { background: #e1e2ff }
+    .interpretation { border-top: 1px solid var(--line); padding: 18px 25px; font-size: 14px }
+    .interpretation p { display: flex; gap: 15px }
+    .interpretation p + p { margin-top: 9px }
+    .interpretation b { flex-shrink: 0; color: var(--ink); font-weight: 600 }
+    details { margin: 15px 0 26px; color: var(--blue); font-size: 14px }
+    summary { cursor: pointer; width: fit-content }
+    details p { margin-top: 8px; max-width: 850px }
+    .references { padding: 20px 25px 2px }
+    .references > p { margin: 5px 0 16px; font-size: 14px }
+    .paper {
+      display: grid; align-items: start; grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 18px; border-top: 1px solid var(--line); padding: 20px 0;
+    }
+    .paper-id { font-size: 13px; font-weight: 600; color: var(--blue); letter-spacing: .04em; background: #ededff; border-radius: 6px; padding: 1px 8px }
+    .paper h3 { font-size: 17px; font-weight: 600; overflow-wrap: anywhere }
+    .paper p { margin-top: 6px; font-size: 13px }
+    .paper-links { color: var(--blue); font-size: 13px; white-space: nowrap }
+    .paper-links .action { font-size: 13px; padding: 6px 12px }
+    @media (max-width: 860px) {
+      .intro strong { display: block }
+      .topic { align-items: start; flex-direction: column; gap: 15px }
+      .analysis-grid { grid-template-columns: 1fr }
+      aside { border-left: 0; border-top: 1px solid var(--line) }
+      .paper { grid-template-columns: auto minmax(0, 1fr); gap: 12px }
+      .paper-links { grid-column: 2 }
+    }
+    @media (max-width: 550px) {
+      header .row { height: 58px }
+      .brand { font-size: 17px; gap: 6px }
+      .brand svg { width: 27px }
+      nav { font-size: 13px; gap: 14px }
+      nav svg { display: none }
+      main { padding-top: 20px }
+      .intro { margin-bottom: 14px }
+      h1 { font-size: clamp(22px, 6.5vw, 29px) }
+      .intro p { font-size: 13px; margin-top: 6px }
+      .intro strong { margin-top: 2px }
+      #choices { gap: 2px; padding: 4px; border-radius: 12px }
+      #choices button { gap: 5px; font-size: 13px }
+      #choices b { width: 18px; height: 20px; border-radius: 5px; font-size: 11px }
+      .topic { padding-top: 18px }
+      h2 { font-size: 20px }
+      .actions { width: 100% }
+      .action { padding: 9px 12px; font-size: 13px }
+      .primary { flex: 1 }
+      .plot, aside, .interpretation { padding: 16px }
+      .plot .row { flex-wrap: wrap; gap: 7px }
+      .plot h3, .references h2 { font-size: 16px; gap: 6px }
+      .legend { font-size: 12px; gap: 10px }
+      #plot { height: 205px }
+      .point { width: 26px; height: 26px }
+      .hint { font-size: 12px }
+      .interpretation p { display: block }
+      .interpretation b { margin-right: 8px }
+      .references { padding: 15px 16px 0 }
+      .references .action { padding: 6px 9px }
+      .paper-id { padding-inline: 4px }
+      .paper h3 { font-size: 15px }
+    }
+    @media (max-width: 360px) {
+      #choices button { font-size: 12px; gap: 3px }
+      .action { padding-inline: 8px }
+      .references .row { flex-wrap: wrap; gap: 8px }
+    }
+    @media (forced-colors: active) {
+      h1 span { -webkit-text-fill-color: currentColor }
+      #choices button[aria-pressed="true"] { outline: 2px solid currentColor }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <a class="brand" href="/">
+        <svg width="33" height="33" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#a492ff" d="M22 3a2 2 0 0 1 4 0C28 15 33 20 45 22a2 2 0 0 1 0 4C33 28 28 33 26 45a2 2 0 0 1-4 0C20 33 15 28 3 26a2 2 0 0 1 0-4C15 20 20 15 22 3Z"/>
+          <path fill="#68e8fa" d="M24 3v21L3 24C16 22 22 16 24 3Zm0 42V24h21C32 26 26 32 24 45Z"/>
+          <circle cx="38" cy="9" r="4" fill="#ff8dc9"/>
+        </svg>Lumenesis
+      </a>
+      <nav aria-label="主导航">
+        <a href="/"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="6" height="6" rx="1.5"/><rect x="12" y="2" width="6" height="6" rx="1.5"/><rect x="2" y="12" width="6" height="6" rx="1.5"/><rect x="12" y="12" width="6" height="6" rx="1.5"/></svg>工作台</a>
+        <a href="/projects"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 15V5a2 2 0 0 1 2-2h4l2 2.5h6a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 9h16"/></svg>全部课题</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>物理化学<span>演示库</span></h1>
+      <p><span>选择课题，查看每组数据和实验记录。</span><strong>实验记录与数值均为合成示例，未采用论文实测数据。</strong></p>
+    </div>
+    <section class="row" id="D" aria-label="完整实验案例">
+      <div>
+        <h2>D · 乙醇水液滴的两阶段蒸发</h2>
+        <p>22 条合成记录，154 帧读数。沿 D10、D13 和 D14 追查湿度异常，在 D19 核对结论。</p>
+      </div>
+      <div class="actions">
+        <a class="action" href="./data/D-droplets.csv" download>原始 CSV ↓</a>
+        <a class="action primary" id="dropletProject" href="/projects">前往课题列表 ↗</a>
+      </div>
+    </section>
+    <p id="status" role="status">正在读取演示数据…</p>
+    <div id="library" hidden>
+      <div id="choices" role="group" aria-label="切换课题"></div>
+      <div class="topic row">
+        <div><h2 id="title"></h2><p id="question"></p></div>
+        <div class="actions">
+          <a class="action" id="csv" download>
+            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/>
+            </svg>下载 CSV
+          </a>
+          <a class="action primary" id="graph">打开 3D 思维链 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <section class="analysis" aria-label="合成实验数据">
+        <div class="analysis-grid">
+          <div class="plot">
+            <div class="row">
+              <h3><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16M7 14l4-5 4 3 6-8"/></svg>各组均值</h3>
+              <div class="legend">
+                <span><i class="dot"></i>均值</span><span><i class="bar"></i>± 1 个样本标准差</span>
+              </div>
+            </div>
+            <p class="axis" id="yLabel"></p>
+            <div id="plot" role="group" aria-label="各组均值与样本标准差"></div>
+            <p class="axis" id="xLabel"></p>
+            <p class="hint">点击光点查看三次重复值。图表与 CSV 保留初始数据，编辑记录后评分会更新。</p>
+          </div>
+          <aside aria-label="选中组数据">
+            <div class="row">
+              <strong id="group"></strong>
+              <div class="pager">
+                <button id="prev" aria-label="上一组">‹</button>
+                <button id="next" aria-label="下一组">›</button>
+              </div>
+            </div>
+            <div aria-live="polite">
+              <p id="condition"></p>
+              <div class="numbers">
+                <div><small>均值</small><b id="mean"></b></div>
+                <div><small>样本标准差</small><b id="sd"></b></div>
+              </div>
+              <small id="measure"></small>
+              <div id="repeats"></div>
+              <p id="note"></p>
+              <a id="record"></a>
+              <a id="score"></a>
+            </div>
+          </aside>
+        </div>
+        <div class="interpretation">
+          <p><b>演示观察</b><span id="summary"></span></p>
+          <p><b>模型假设</b><span id="model"></span></p>
+        </div>
+      </section>
+      <details>
+        <summary>如何查看和修改实验价值评分？</summary>
+        <p>点击分数进入 3D 思维链，在“实验价值”中点“评分依据”，查看本地 Agent 的各项得分与权重。点“修改评分”，输入 0 至 100 的整数，再点“保存并校准”。本课题的权重和预测分会重新计算，实验原文保持不变。</p>
+        <p>例如，A05 的记录写明了条件、重复值和复核计划，即使有异常读数也可能获得高分。评分反映记录内容的完整程度，不能证明实验结论成立。演示库未连接对话大模型。</p>
+      </details>
+      <section class="references">
+        <div class="row">
+          <h2><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></svg>相关论文</h2>
+          <a id="libraryLink" class="action">打开课题文献库 ↗</a>
+        </div>
+        <p>下列论文已作为初始资料导入对应的课题。进入文献库可上传更多资料，按关键词检索段落和页码。</p>
+        <div id="papers"></div>
+      </section>
+    </div>
+    <template id="paper">
+      <article class="paper">
+        <span class="paper-id"></span>
+        <div><h3></h3><p class="authors"></p><p class="comment"></p></div>
+        <div class="paper-links">
+          <a class="action" target="_blank" rel="noopener noreferrer">打开 PDF</a>
+          <a target="_blank" rel="noopener noreferrer">原始来源 ↗</a>
+        </div>
+      </article>
+    </template>
+  </main>
+  <script>
+    const el = id => document.getElementById(id);
+    const caseName = "D · 乙醇水液滴的两阶段蒸发（合成演示）";
+    fetch("/api/v1/projects?q=" + encodeURIComponent(caseName))
+      .then(response => response.ok ? response.json() : [])
+      .then(items => {
+        const study = items.find(row => row.name === caseName);
+        if (!study) return;
+        el("dropletProject").href = "/projects/" + study.id;
+        el("dropletProject").textContent = "查看完整实验链 ↗";
+      }).catch(() => { /* 无法匹配时保留课题列表入口。 */ });
+    const plot = el("plot");
+    const topics = { A: "液滴蒸发", B: "黏度与扩散", C: "表面张力" };
+    let project, selected, scores;
+
+    function showScore() {
+      const item = scores?.find(s => "/records/" + s.record_id === project.points[selected].recordUrl);
+      const score = el("score");
+      score.href = el("graph").href;
+      if (!item) {
+        score.textContent = scores ? "暂时无法获取评分 · 打开课题 ↗" : "正在读取本地评分…";
+        return;
+      }
+      const value = document.createElement("b");
+      value.textContent = item.score + " 分 ↗";
+      score.replaceChildren(item.manual_score == null ? "本地 Agent 评分" : "我的评分 · 初评 " + item.original_agent_score, value);
+    }
+
+    async function loadScores(topic) {
+      const path = new URL(topic.href, location.origin).pathname;
+      const items = await fetch("/api/v1" + path + "/insights", { cache: "no-store" })
+        .then(response => response.json()).then(data => data.items || []).catch(() => []);
+      if (topic !== project) return;
+      scores = items;
+      showScore();
+    }
+
+    function selectPoint(i) {
+      const rows = project.points;
+      const point = rows[i];
+      selected = i;
+      el("prev").disabled = i === 0;
+      el("next").disabled = i === rows.length - 1;
+      el("group").textContent = `第 ${i + 1} 组 / 共 ${rows.length} 组`;
+      el("condition").textContent = project.xLabel + "　" + point.x;
+      el("measure").textContent = project.yLabel;
+      for (const field of ["mean", "sd", "note"]) el(field).textContent = point[field];
+      el("repeats").replaceChildren(...point.values.map((value, j) => {
+        const cell = document.createElement("div");
+        cell.innerHTML = `<small>重复 ${j + 1}</small><b></b>`;
+        cell.querySelector("b").textContent = value;
+        return cell;
+      }));
+      el("record").href = point.recordUrl;
+      const graph = new URL(project.href, location.origin);
+      graph.searchParams.set("record", point.recordUrl.split("/").pop());
+      el("graph").href = graph.href + "#project-chain";
+      showScore();
+      el("record").textContent = "查看记录 · " + point.recordTitle + " ↗";
+      plot.querySelectorAll("button").forEach((button, j) => {
+        button.setAttribute("aria-pressed", i === j);
+      });
+    }
+
+    function draw() {
+      if (!project || !plot.clientWidth) return;
+      const rows = project.points;
+      const w = plot.clientWidth, h = plot.clientHeight;
+      const low = Math.min(...rows.map(p => p.mean - p.sd));
+      const high = Math.max(...rows.map(p => p.mean + p.sd));
+      const rough = (high - low || Math.abs(low) || 1) / 5;
+      const base = 10 ** Math.floor(Math.log10(rough));
+      const step = [1, 2, 2.5, 5, 10].find(k => k * base >= rough) * base;
+      const first = Math.floor(low / step);
+      const last = Math.max(first + 1, Math.ceil(high / step));
+      const ticks = Array.from({ length: last - first + 1 }, (_, i) => Number(((first + i) * step).toPrecision(9)));
+      const left = Math.max(...ticks.map(t => String(t).length)) * 7 + 16;
+      const right = w - 20, bottom = h - 29, top = 18;
+      const minX = Math.min(...rows.map(p => p.x)), maxX = Math.max(...rows.map(p => p.x));
+      const x = v => left + 18 + (right - left - 18) * ((v - minX) / (maxX - minX) || 0);
+      const y = v => bottom - (bottom - top) * (v / step - first) / (last - first);
+      const grid = ticks.map(t => `
+        <path d="M${left} ${y(t)}H${right + 8}" stroke="#404668" stroke-dasharray="3 4"/>
+        <text x="${left - 10}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join("");
+      const bars = rows.map(p => {
+        const upper = y(p.mean + p.sd), lower = y(p.mean - p.sd);
+        return `<path transform="translate(${x(p.x)} 0)" d="M-6 ${upper}h12M0 ${upper}V${lower}M-6 ${lower}h12" stroke="var(--blue)" stroke-width="1.8"/>`;
+      }).join("");
+      const sorted = [...rows].sort((a, b) => a.x - b.x);
+      const line = sorted.map(p => x(p.x) + "," + y(p.mean)).join(" ");
+      let previous = -Infinity;
+      const xLabels = sorted.map((p, i) => {
+        const pos = x(p.x), gap = Math.max(28, String(p.x).length * 7 + 8);
+        if (i < sorted.length - 1 && (pos - previous < gap || right - pos < gap)) return "";
+        previous = pos;
+        return `<text x="${pos}" y="${bottom + 21}" text-anchor="middle">${Number(p.x)}</text>`;
+      }).join("");
+      plot.innerHTML = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true" fill="none">
+        <defs><linearGradient id="area" x2="0" y2="1">
+          <stop stop-color="#63e7f4" stop-opacity=".19"/><stop offset="1" stop-color="#63e7f4" stop-opacity=".01"/>
+        </linearGradient></defs>
+        ${grid}<path d="M${left} ${top}V${bottom}H${right + 8}" stroke="#697599"/>
+        <polygon points="${x(minX)},${bottom} ${line} ${x(maxX)},${bottom}" fill="url(#area)"/>
+        ${xLabels}<polyline points="${line}" stroke="var(--cyan)" stroke-width="2.3" stroke-linejoin="round"/>
+        ${bars}</svg>`;
+      rows.forEach((p, i) => {
+        const button = document.createElement("button");
+        button.className = "point";
+        button.style.left = x(p.x) + "px";
+        button.style.top = y(p.mean) + "px";
+        button.title = `${project.xLabel} ${p.x}，均值 ${p.mean}，样本标准差 ${p.sd}`;
+        button.setAttribute("aria-label", `第 ${i + 1} 组，${button.title}`);
+        button.setAttribute("aria-pressed", selected === i);
+        button.onclick = () => selectPoint(i);
+        plot.append(button);
+      });
+    }
+
+    function show(item, keepAnchor = false) {
+      project = item;
+      scores = null;
+      if (!keepAnchor) history.replaceState(null, "", "#" + item.code);
+      for (const key of ["title", "question", "xLabel", "yLabel", "summary", "model"]) el(key).textContent = item[key];
+      el("csv").href = item.csv;
+      el("libraryLink").href = item.href.split("?")[0] + "?tab=literature";
+      el("choices").querySelectorAll("button").forEach(button => {
+        button.setAttribute("aria-pressed", button.dataset.code === item.code);
+      });
+      el("papers").replaceChildren(...item.papers.map(paper => {
+        const article = el("paper").content.cloneNode(true);
+        article.querySelector(".paper-id").textContent = paper.id;
+        article.querySelector("h3").textContent = paper.title;
+        article.querySelector(".authors").textContent = `${paper.authors} · ${paper.year} · ${paper.pages} 页`;
+        article.querySelector(".comment").textContent = paper.note;
+        const [pdf, source] = article.querySelectorAll("a");
+        pdf.href = paper.file;
+        source.href = paper.url;
+        return article;
+      }));
+      selectPoint(item.focus);
+      draw();
+      loadScores(item);
+    }
+    window.addEventListener("pageshow", event => {
+      if (event.persisted && project) loadScores(project);
+    });
+    el("prev").onclick = () => selectPoint(selected - 1);
+    el("next").onclick = () => selectPoint(selected + 1);
+    async function load() {
+      const response = await fetch("./manifest.json");
+      if (!response.ok) throw new Error("manifest");
+      const { projects } = await response.json();
+      for (const item of projects) {
+        const button = document.createElement("button");
+        button.dataset.code = item.code;
+        button.title = item.title;
+        const badge = document.createElement("b");
+        badge.textContent = item.code;
+        button.append(badge, topics[item.code] || item.title);
+        button.onclick = () => show(item);
+        el("choices").append(button);
+      }
+      el("library").hidden = false;
+      show(projects.find(p => p.code === location.hash.slice(1)) || projects[0], location.hash === "#D");
+      el("status").hidden = true;
+      new ResizeObserver(draw).observe(plot);
+    }
+    load().catch(() => {
+      el("library").hidden = true;
+      el("status").textContent = "暂时无法读取演示数据，请刷新页面重试。";
+    });
+  </script>
+</body>
+</html>

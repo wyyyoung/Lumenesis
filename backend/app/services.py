@@ -34,6 +34,9 @@ def begin_write(db):
 
 
 def fingerprint(route, payload):
+    # Empty new attributes must keep pre-009 creation requests replayable.
+    if route in ("record:create", "record-template:create"):
+        payload = {key: value for key, value in payload.items() if key not in ("fields", "predecessor_ids") or value}
     text = json.dumps([route, payload], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()
 

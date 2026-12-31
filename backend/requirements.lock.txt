@@ -16,10 +16,12 @@ MarkupSafe==3.0.4
 memory-profiler==0.61.0
 packaging==26.4
 pluggy==1.7.0
-psutil @ file:///C:/ci_311_rebuilds/psutil_1679005906571/work
+psutil==7.0.0
 pydantic==2.11.5
 pydantic_core==2.33.2
+pypdf==7.4.2
 pytest==8.3.5
+python-multipart==0.0.37
 SQLAlchemy==2.0.41
 starlette==0.46.2
 typing-inspection==0.4.5

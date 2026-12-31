@@ -1,8 +1,12 @@
+import type { Passage } from "./literature-api";
+
 export type Source = {
   kind: "project" | "record";
   id: string;
   version: number;
   title: string;
+  project_id?: string | null;
+  passages?: Passage[];
   description?: string;
   goal?: string;
   criteria?: string;

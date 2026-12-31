@@ -16,7 +16,25 @@ export type Document = {
   attrs?: Record<string, unknown>;
   marks?: { type: string }[];
 };
+export type LabField = {
+  type:
+    | "text"
+    | "number"
+    | "date"
+    | "checkbox"
+    | "single"
+    | "multiple"
+    | "table"
+    | "section";
+  label: string;
+  unit?: string;
+  options?: string[];
+  columns?: string[];
+  value?: string | boolean | string[] | string[][];
+};
 export type RecordItem = {
+  fields: LabField[];
+  predecessor_ids: string[];
   id: string;
   title: string;
   experiment_date: string;
@@ -78,7 +96,10 @@ export async function api<T>(
   try {
     response = await fetch("/api/v1" + path, {
       ...options,
-      headers: { "Content-Type": "application/json", ...options.headers },
+      headers:
+        options.body instanceof FormData
+          ? options.headers
+          : { "Content-Type": "application/json", ...options.headers },
     });
   } catch {
     throw new ApiError(0, "连接暂时中断，输入已保留，请重试保存。");

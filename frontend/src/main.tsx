@@ -16,6 +16,7 @@ import RecordsPage, { RecordPage } from "./pages/records";
 import DataPage from "./pages/data";
 import AssistantPage from "./pages/assistant";
 import "./style.css";
+import "./workspace.css";
 
 const client = new QueryClient({
   defaultOptions: {
@@ -60,29 +61,32 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       locale={zhCN}
       theme={{
         token: {
-          colorPrimary: "#5c4033",
-          colorSuccess: "#8b9d77",
-          colorInfo: "#75a191",
-          colorWarning: "#d4a373",
-          colorText: "#443b33",
-          colorTextSecondary: "#8b8377",
-          colorBorder: "#e5ded3",
-          colorBgContainer: "#fffdfa",
-          colorBgElevated: "#fffdfa",
-          borderRadius: 9,
+          colorBgBase: "#ffffff",
+          colorBgLayout: "#f5f6fc",
+          colorTextPlaceholder: "#7786a2",
+          colorBorderSecondary: "#dce4f5",
+          colorFillSecondary: "#edf2fc",
+          colorPrimaryHover: "#3846ba",
+          colorPrimary: "#5255db",
+          colorSuccess: "#0c8672",
+          colorInfo: "#4657cc",
+          colorWarning: "#c16b14",
+          colorText: "#17213e",
+          colorTextSecondary: "#56647e",
+          colorBorder: "#d0dbef",
+          borderRadius: 11,
           fontFamily: '"Segoe UI", "Microsoft YaHei", sans-serif',
-          fontSize: 14,
+          fontSize: 15,
           controlHeight: 38,
         },
         components: {
           Button: { primaryShadow: "none" },
           Tabs: {
-            inkBarColor: "#8b9d77",
-            itemSelectedColor: "#5c4033",
-            itemColor: "#938a7c",
+            inkBarColor: "#535dea",
+            itemSelectedColor: "#3543be",
+            itemColor: "#475776",
           },
-          Input: { activeShadow: "0 0 0 2px #8b9d7714" },
-          Modal: { contentBg: "#fffdfa", headerBg: "#fffdfa" },
+          Input: { activeShadow: "0 0 0 2px #535dea14" },
         },
       }}
     >

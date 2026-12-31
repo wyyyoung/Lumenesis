@@ -14,6 +14,7 @@ from .database import SessionLocal, session
 from .models import AssistantState, ChatMessage, Conversation, Project, Record, Revision, WORKSPACE_ID
 from .services import begin_write, fingerprint, get_owned, now, view
 from .llm import build_messages, generate_reply, public_configuration
+from .literature import attach_passages
 
 router = APIRouter(prefix="/assistant")
 active_tasks = {}
@@ -163,6 +164,7 @@ def send_message(identifier: str, body: SendMessage, db: Session = Depends(sessi
             continue
         identities.add(identity)
         selected.append(snapshot(db, source))
+    attach_passages(db, selected, body.content)
     user = ChatMessage(id=str(uuid4()), conversation_id=identifier, request_id=str(body.request_id), request_hash=request_hash,
                        role="user", position=len(history) + 1, content=body.content.strip(), sources=selected, status="completed", error="", created_at=now())
     assistant = ChatMessage(id=str(uuid4()), conversation_id=identifier, request_id=str(body.request_id), request_hash=request_hash,

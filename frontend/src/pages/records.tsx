@@ -61,59 +61,46 @@ import {
   UnsavedGuard,
 } from "../components";
 import { AnalysisPanel, NotificationPanel } from "../research";
+import {
+  ContentPreview,
+  kinds,
+  recordContent,
+  sections,
+  type RecordContent,
+} from "../record-content";
+import { TemplateActions } from "../record-templates";
+import { LabFields, invalidNumber } from "../lab-fields";
+import { Predecessors } from "../predecessors";
+import { RecordValue } from "../value-panel";
+import { RecordLiterature } from "../literature";
 
-const kinds = [
-  { value: "experiment", label: "实验记录" },
-  { value: "observation", label: "观察记录" },
-  { value: "discussion", label: "讨论与思考" },
-  { value: "note", label: "随手记" },
-];
 const statuses = [
   { value: "", label: "全部状态" },
   { value: "draft", label: "草稿" },
   { value: "submitted", label: "已提交" },
 ];
-type Fields = Pick<
-  RecordItem,
-  | "title"
-  | "experiment_date"
-  | "project_id"
-  | "kind"
-  | "body"
-  | "conditions"
-  | "results"
-  | "thoughts"
-  | "next_steps"
->;
+type Fields = RecordContent &
+  Pick<
+    RecordItem,
+    "title" | "experiment_date" | "project_id" | "predecessor_ids"
+  >;
 function fields(record: RecordItem): Fields {
-  const {
-    title,
-    experiment_date,
-    project_id,
-    kind,
-    body,
-    conditions,
-    results,
-    thoughts,
-    next_steps,
-  } = record;
+  const { title, experiment_date, project_id } = record;
   return {
     title,
     experiment_date,
     project_id,
-    kind,
-    body,
-    conditions,
-    results,
-    thoughts,
-    next_steps,
+    predecessor_ids: record.predecessor_ids ?? [],
+    ...recordContent(record),
   };
 }
-function initial(projectId: string | null): Fields {
+function initial(projectId: string | null, from: string | null): Fields {
   return {
     title: "",
     experiment_date: today(),
     project_id: projectId,
+    fields: [],
+    predecessor_ids: projectId && from ? [from] : [],
     kind: "experiment",
     body: emptyDocument,
     conditions: "",
@@ -192,8 +179,8 @@ export default function RecordsPage() {
     <>
       <PageTitle
         eyebrow="LAB NOTEBOOK"
-        title="把探索的过程，认真留下。"
-        description="实验、观察与思考，都有自己的来处。"
+        title="实验记录"
+        description="查找实验、观察和草稿，或用模板开始一条新记录。"
         action={
           <Link
             to={"/records/new" + (projectId ? "?project=" + projectId : "")}
@@ -317,12 +304,15 @@ export function RecordPage() {
 function RecordEditor({ record }: { record?: RecordItem }) {
   const [url] = useSearchParams();
   const [value, setValue] = useState<Fields>(() =>
-    record ? fields(record) : initial(url.get("project")),
+    record ? fields(record) : initial(url.get("project"), url.get("from")),
   );
   const [baseline, setBaseline] = useState(() =>
-    JSON.stringify(record ? fields(record) : initial(url.get("project"))),
+    JSON.stringify(
+      record ? fields(record) : initial(url.get("project"), url.get("from")),
+    ),
   );
   const [saved, setSaved] = useState(record);
+  const [editorKey, setEditorKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -357,6 +347,11 @@ function RecordEditor({ record }: { record?: RecordItem }) {
     }
     if (!value.experiment_date) {
       setError("请选择实验日期。");
+      return;
+    }
+    const bad = invalidNumber(value.fields);
+    if (bad) {
+      setError("请在「" + bad.label + "」填写有效数值，例如 0.45 或 1.2e-3。");
       return;
     }
     inFlight.current = true;
@@ -416,7 +411,13 @@ function RecordEditor({ record }: { record?: RecordItem }) {
       <UnsavedGuard dirty={dirty} />
       <Link
         className="back-link"
-        to={value.project_id ? "/projects/" + value.project_id : "/records"}
+        to={
+          value.project_id
+            ? "/projects/" +
+              value.project_id +
+              (saved ? "?record=" + saved.id : "")
+            : "/records"
+        }
       >
         <ArrowLeft size={15} />
         {value.project_id ? "返回课题" : "全部实验记录"}
@@ -426,7 +427,7 @@ function RecordEditor({ record }: { record?: RecordItem }) {
           <div className="eyebrow">
             LAB NOTEBOOK / {saved ? "RECORD" : "NEW ENTRY"}
           </div>
-          <h1>{saved ? "实验记录" : "记下新的观察"}</h1>
+          <h1>{saved ? "实验记录" : "新建实验记录"}</h1>
           <div className="save-indicator" role="status">
             {busy ? (
               <>
@@ -497,8 +498,23 @@ function RecordEditor({ record }: { record?: RecordItem }) {
               <span className="icon-label">
                 <BookOpen size={16} />
                 实验手记
+                {saved && <Status value={saved.status} />}
               </span>
-              {saved && <Status value={saved.status} />}
+              <TemplateActions
+                value={value}
+                projectName={
+                  value.project_id
+                    ? projects.data?.find(
+                        (item) => item.id === value.project_id,
+                      )?.name || "当前课题"
+                    : "独立记录"
+                }
+                disabled={busy}
+                onApply={(content) => {
+                  setValue((previous) => ({ ...previous, ...content }));
+                  setEditorKey((key) => key + 1);
+                }}
+              />
             </div>
             <label className="sr-only" htmlFor="record-title">
               记录标题
@@ -528,7 +544,13 @@ function RecordEditor({ record }: { record?: RecordItem }) {
                   aria-label="所属课题"
                   value={value.project_id || ""}
                   disabled={busy}
-                  onChange={(data) => change("project_id", data || null)}
+                  onChange={(data) =>
+                    setValue((previous) => ({
+                      ...previous,
+                      project_id: data || null,
+                      predecessor_ids: [],
+                    }))
+                  }
                   options={[
                     { value: "", label: "独立记录" },
                     ...(projects.data || []).map((project) => ({
@@ -549,7 +571,22 @@ function RecordEditor({ record }: { record?: RecordItem }) {
                 />
               </label>
             </fieldset>
+            {value.project_id && (
+              <Predecessors
+                projectId={value.project_id}
+                recordId={saved?.id}
+                value={value.predecessor_ids}
+                disabled={busy}
+                onChange={(ids) => change("predecessor_ids", ids)}
+              />
+            )}
+            <LabFields
+              fields={value.fields}
+              disabled={busy}
+              onChange={(fields) => change("fields", fields)}
+            />
             <RichEditor
+              key={editorKey}
               value={value.body}
               onChange={(data) => change("body", data)}
               readOnly={busy}
@@ -562,16 +599,15 @@ function RecordEditor({ record }: { record?: RecordItem }) {
           <section className="card structured-card">
             <CardTitle icon={FlaskConical} title="实验信息" />
             <Collapse
+              key={editorKey}
               ghost
-              defaultActiveKey={["conditions", "results"]}
-              items={(
-                [
-                  ["conditions", "实验条件", "记录材料、样品、仪器与关键条件"],
-                  ["results", "结果与观察", "记录实际读数、现象与异常"],
-                  ["thoughts", "想法与解释", "写下可能的解释与值得追问的问题"],
-                  ["next_steps", "下一步", "接下来希望验证什么？"],
-                ] as const
-              ).map(([key, label, placeholder]) => ({
+              defaultActiveKey={sections
+                .filter(
+                  ([key]) =>
+                    key === "conditions" || key === "results" || value[key],
+                )
+                .map(([key]) => key)}
+              items={sections.map(([key, label, placeholder]) => ({
                 key,
                 label,
                 children: (
@@ -588,8 +624,17 @@ function RecordEditor({ record }: { record?: RecordItem }) {
               }))}
             />
           </section>
+          {saved?.project_id && (
+            <RecordLiterature
+              projectId={saved.project_id}
+              recordId={saved.id}
+            />
+          )}
         </div>
         <aside className="editor-side">
+          {saved?.project_id && !dirty && (
+            <RecordValue projectId={saved.project_id} recordId={saved.id} />
+          )}
           <AnalysisPanel
             recordId={saved?.id}
             projectId={saved?.project_id}
@@ -677,24 +722,7 @@ function RecordEditor({ record }: { record?: RecordItem }) {
                 )?.label
               }
             </p>
-            <RichEditor value={selectedRevision.snapshot.body} readOnly />
-            {(["conditions", "results", "thoughts", "next_steps"] as const).map(
-              (key, index) =>
-                selectedRevision.snapshot[key] && (
-                  <section key={key}>
-                    <h3>
-                      {
-                        ["实验条件", "结果与观察", "想法与解释", "下一步"][
-                          index
-                        ]
-                      }
-                    </h3>
-                    <p className="long-text">
-                      {selectedRevision.snapshot[key]}
-                    </p>
-                  </section>
-                ),
-            )}
+            <ContentPreview value={selectedRevision.snapshot} />
           </div>
         )}
       </Modal>

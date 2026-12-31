@@ -58,6 +58,8 @@ import {
 import { Failure, Loading, UnsavedGuard } from "../components";
 import "../assistant.css";
 
+import { Citations } from "../literature";
+
 function referenceKey(source: Source) {
   return source.kind + ":" + source.id;
 }
@@ -606,6 +608,9 @@ function ChatWorkspace({ conversation }: { conversation?: Conversation }) {
                               <FileText size={13} />
                               {source.title}
                               <small>v{source.version}</small>
+                              {!!source.passages?.length && (
+                                <small>文献片段 {source.passages.length}</small>
+                              )}
                             </button>
                           ))}
                         </div>
@@ -841,6 +846,15 @@ function ChatWorkspace({ conversation }: { conversation?: Conversation }) {
                   </section>
                 ),
             )}
+            {!!preview.passages?.length && (
+              <section>
+                <h3>本轮检索的文献片段</h3>
+                <Citations
+                  projectId={preview.project_id || preview.id}
+                  passages={preview.passages}
+                />
+              </section>
+            )}
           </div>
         )}
       </Modal>
@@ -1021,7 +1035,7 @@ function SourcePanel({
       </div>
       <footer>
         <Leaf size={14} />
-        <span>仅将你选入的资料随消息发送</span>
+        <span>选入资料时，同一课题的相关文献片段也会随消息发给模型。</span>
       </footer>
     </div>
   );

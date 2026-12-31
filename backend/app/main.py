@@ -6,7 +6,7 @@ from sqlalchemy.exc import OperationalError
 
 from .database import SessionLocal
 from .models import Workspace, WORKSPACE_ID
-from . import analysis, assistant, dashboard, projects, records
+from . import analysis, assistant, dashboard, insights, literature, projects, record_templates, records
 
 
 @asynccontextmanager
@@ -20,7 +20,8 @@ async def lifespan(app):
 
 
 app = FastAPI(title="格物 · 本地科研工作区", lifespan=lifespan)
-for router in [dashboard.router, projects.router, records.router, assistant.router, analysis.router]:
+for router in [dashboard.router, projects.router, records.router, record_templates.router, insights.router, literature.router,
+               assistant.router, analysis.router]:
     app.include_router(router, prefix="/api/v1")
 
 

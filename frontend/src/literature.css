@@ -1,0 +1,225 @@
+.project-library {
+  padding-bottom: 32px;
+}
+.library-upload {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 32px 18px;
+  color: #4651cd;
+  background: linear-gradient(115deg, #def6ff, #f0f1ff 55%, #faeeff);
+  border: 1px dashed #879fea;
+  border-radius: 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.library-upload:hover,
+.library-upload.dragging {
+  border-color: #5545df;
+  box-shadow: 0 0 0 3px #7667ff1e;
+}
+.library-upload svg,
+.citation-page {
+  flex-shrink: 0;
+}
+.library-upload strong {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 7px;
+}
+.library-upload small,
+.library-note,
+.library-volume p,
+.record-literature small,
+.paper-drawer p {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.library-note {
+  margin: 14px 2px 20px;
+}
+.literature-search,
+.volume-links,
+.citation-foot,
+.citation-foot a,
+.volume-links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.literature-search,
+.library-results {
+  margin-bottom: 24px;
+}
+.library-results .card-title h2,
+.paper-drawer,
+.library-volume,
+.citation-foot,
+.citations {
+  overflow-wrap: anywhere;
+}
+.library-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: 16px;
+}
+.library-volume {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 18px;
+}
+.volume-cover {
+  background: linear-gradient(145deg, #dccfff, #f3ebff);
+  box-shadow: inset 5px 0 #9772ef;
+  color: #5a39ac;
+  border-radius: 5px 12px 12px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.library-volume:nth-child(3n + 2) .volume-cover {
+  background: linear-gradient(145deg, #b9ebed, #e5fcf3);
+  box-shadow: inset 5px 0 #37baba;
+  color: #14756d;
+}
+.library-volume:nth-child(3n) .volume-cover {
+  background: linear-gradient(145deg, #ddd3ff, #f8eeff);
+  box-shadow: inset 5px 0 #9c79fa;
+  color: #6335be;
+}
+.volume-title,
+.volume-links button:not(.ant-btn) {
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+.volume-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.volume-title:hover,
+.volume-links,
+.paper-drawer a:not(.ant-btn),
+.citation-foot a {
+  color: var(--primary);
+}
+.library-volume p {
+  margin-top: 6px;
+}
+.volume-links {
+  font-size: 14px;
+  margin-top: 8px;
+  gap: 14px;
+}
+.volume-links a,
+.citation-foot a {
+  gap: 3px;
+  white-space: nowrap;
+}
+.volume-links > :last-child {
+  margin-left: auto;
+}
+.record-literature {
+  margin-top: 18px;
+}
+.record-literature small {
+  margin-top: 10px;
+}
+.citations details {
+  border-top: 1px solid var(--line);
+}
+.citations summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 0;
+  font-weight: 500;
+  line-height: 1.55;
+}
+.citations summary:hover,
+.citations details[open] summary {
+  color: var(--primary);
+}
+.citations summary::after {
+  content: "+";
+  margin-left: auto;
+  color: var(--primary);
+}
+.citations details[open] summary::after {
+  content: "−";
+}
+.citation-page {
+  color: #922c76;
+  background: #fdeaf9;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.citations blockquote {
+  border-left: 3px solid #72b4ee;
+  margin: 0;
+  padding: 12px 16px;
+  background: #f2f7ff;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #2a425e;
+  white-space: pre-line;
+}
+.citation-foot {
+  font-size: 14px;
+  color: var(--muted);
+  justify-content: space-between;
+  padding: 10px 0 14px;
+}
+.evidence-summary {
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.paper-drawer h2 {
+  font-size: 20px;
+  line-height: 1.4;
+}
+.paper-drawer p {
+  margin: 10px 0 18px;
+}
+.paper-drawer h3 {
+  margin: 28px 0 16px;
+}
+.paper-drawer .citations {
+  margin: 9px 0 18px;
+}
+@media (max-width: 620px) {
+  .library-volume {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .volume-cover {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 8px 18px;
+  }
+  .volume-cover svg {
+    width: 20px;
+    height: 20px;
+  }
+  .record-literature .card-title {
+    flex-wrap: wrap;
+  }
+}
