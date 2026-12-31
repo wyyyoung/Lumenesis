@@ -59,7 +59,11 @@ Set-Location backend
 | `BAILIAN_VLM_TEMPERATURE` | 生成温度 |
 | `BAILIAN_VLM_ENABLE_THINKING` | 格物助手的思考模式开关 |
 
-也可使用 `LLM_BASE_URL`、`LLM_API_KEY` 和 `LLM_MODEL`。后端向基址追加 `/chat/completions`，每次调用时重新读取配置。真实密钥和 SQLite 数据库保存在本地，Git 仅包含配置模板。启用 AI 跟进或把资料加入对话时，相关内容会按该功能的资料范围发送到你配置的服务。
+也可使用 `LLM_BASE_URL`、`LLM_API_KEY` 和 `LLM_MODEL`。后端向基址追加 `/chat/completions`，每次调用时重新读取配置。真实密钥保存在本地，Git 仅包含配置模板。当前分支包含 `backend/data/gewulab.db`，检出后可直接查看已有课题、记录、文献、对话和提醒。运行项目会修改这个已跟踪的数据库文件，提交前请核对其内容。启用 AI 跟进或把资料加入对话时，相关内容会按该功能的资料范围发送到你配置的服务。
+
+## 34 题评测
+
+[题集、冻结资料、原始输出、判分明细和报告](evaluation/34/)位于同一目录。使用 `./.venv/Scripts/python.exe scripts/evaluate_34.py --dry-run` 核对 34 题的两组输入范围；`./.venv/Scripts/python.exe scripts/score_34.py` 可从已保存的模型原始输出重建判分文件。评测报告说明了离线试评与产品运行结果的区别。
 
 ## 使用
 

@@ -8,6 +8,16 @@ export type Paper = {
   pages: number;
   size_bytes: number;
   created_at: string;
+  details?: {
+    authors?: string;
+    year?: string;
+    journal?: string;
+    doi?: string;
+    source_url?: string;
+    abstract?: string;
+    relevance?: string;
+    scope?: string;
+  };
 };
 
 export type Passage = {
