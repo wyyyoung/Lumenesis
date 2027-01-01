@@ -39,6 +39,7 @@ class Paper(Base):
     created_at: Mapped[str] = mapped_column(String)
     content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     chunks: Mapped[list] = mapped_column(JSON, deferred=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
 
 
 class Record(Base):

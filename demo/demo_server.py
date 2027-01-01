@@ -2,11 +2,14 @@
 import asyncio
 import os
 from pathlib import Path
+import shutil
 import sys
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
-DATABASE = HERE / "runtime" / "demo.db"
+RESEARCH = sys.argv[1:] == ["research"]
+DATABASE = PROJECT / ".runtime" / "research-34.db" if RESEARCH else HERE / "runtime" / "demo.db"
+DIST = PROJECT / ".runtime" / "research-ui" if RESEARCH else PROJECT / "frontend" / "dist"
 
 LINK = """
 <style>
@@ -21,8 +24,9 @@ LINK = """
     .assistant-app .main-shell { height:calc(100dvh - 34px) }
   }
 </style>
-<a class="demo-link" href="/demo/">演示库 · 文献与数据</a>
 """
+LINK += ('<a class="demo-link" href="/projects">案例库 · 离线</a>' if RESEARCH else
+         '<a class="demo-link" href="/demo/">演示库 · 文献与数据</a>')
 
 
 def demo_app():
@@ -32,10 +36,10 @@ def demo_app():
     from fastapi.staticfiles import StaticFiles
     from app.main import app
 
-    dist = PROJECT / "frontend" / "dist"
-    index = (dist / "index.html").read_text(encoding="utf-8").replace("<body>", "<body>" + LINK, 1)
-    app.mount("/assets", StaticFiles(directory=dist / "assets"))
-    app.mount("/demo", StaticFiles(directory=HERE / "public", html=True))
+    index = (DIST / "index.html").read_text(encoding="utf-8").replace("<body>", "<body>" + LINK, 1)
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"))
+    if not RESEARCH:
+        app.mount("/demo", StaticFiles(directory=HERE / "public", html=True))
 
     async def workspace():
         return HTMLResponse(index)
@@ -46,8 +50,14 @@ def demo_app():
 
 
 if __name__ == "__main__":
+    if RESEARCH:
+        if not (DIST / "index.html").is_file():
+            raise SystemExit("Run npm.cmd --prefix frontend run build -- --outDir ../.runtime/research-ui first.")
+        if not DATABASE.exists():
+            with (PROJECT / "evaluation" / "34" / "research.db").open("rb") as source, DATABASE.open("xb") as target:
+                shutil.copyfileobj(source, target)
     if not DATABASE.is_file() or DATABASE.resolve() != DATABASE or DATABASE.stat().st_nlink != 1:
-        raise SystemExit("Expected an independent runtime/demo.db. Run build_demo.py first.")
+        raise SystemExit(f"Expected an independent database at {DATABASE}.")
     # Both processes must select the demo database before importing any app module.
     os.environ["GEWULAB_DATABASE_URL"] = f"sqlite:///file:{DATABASE.as_posix()}?mode=rw&uri=true"
     os.environ["LLM_BASE_URL"] = "offline"
@@ -55,19 +65,19 @@ if __name__ == "__main__":
     os.environ["LLM_API_KEY"] = os.environ["DASHSCOPE_API_KEY"] = ""
     sys.path.insert(0, str(PROJECT / "backend"))
 
-    if sys.argv[1:] == ["upgrade"]:
+    if RESEARCH or sys.argv[1:] == ["upgrade"]:
         from alembic import command
         from alembic.config import Config
 
         os.chdir(PROJECT / "backend")
         command.upgrade(Config("alembic.ini"), "head")
-    elif sys.argv[1:] == ["worker"]:
+    if sys.argv[1:] == ["worker"]:
         from app.worker import main
 
         asyncio.run(main())
-    elif sys.argv[1:] == ["api"]:
+    elif RESEARCH or sys.argv[1:] == ["api"]:
         import uvicorn
 
-        uvicorn.run(demo_app(), host="127.0.0.1", port=5181)
-    else:
-        raise SystemExit("Usage: demo_server.py upgrade | api | worker")
+        uvicorn.run(demo_app(), host="127.0.0.1", port=5182 if RESEARCH else 5181)
+    elif sys.argv[1:] != ["upgrade"]:
+        raise SystemExit("Usage: demo_server.py upgrade | api | worker | research")

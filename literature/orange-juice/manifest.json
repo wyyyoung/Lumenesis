@@ -1,0 +1,102 @@
+[
+  {
+    "code": "OJ-L03",
+    "title": "The vitamin C content of orange juice packed in an oxygen scavenger material",
+    "doi": "10.1016/S0308-8146(02)00559-9",
+    "source_url": "https://www.sciencedirect.com/science/article/pii/S0308814602005599",
+    "local_file": "OJ-L03.md",
+    "library_id": "e45b5863-396f-478f-892b-f15b8267257e",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L04",
+    "title": "Kinetic modelling of vitamin C losses in fresh citrus juices under different storage conditions",
+    "doi": "10.1590/0001-3765202020190328",
+    "source_url": "https://pubmed.ncbi.nlm.nih.gov/32556050/",
+    "local_file": "OJ-L04.md",
+    "library_id": "0f93521b-bccf-48b6-a5da-21bc92ba5c1d",
+    "content_scope": "full text PDF",
+    "pdf_file": "pdfs/OJ-L04.pdf"
+  },
+  {
+    "code": "OJ-L05",
+    "title": "l-Ascorbic acid stability in aseptically processed orange juice in TetraBrik cartons and the effect of oxygen",
+    "doi": "10.1016/0308-8146(92)90032-W",
+    "source_url": "https://www.sciencedirect.com/science/article/pii/030881469290032W",
+    "local_file": "OJ-L05.md",
+    "library_id": "c44365e8-4775-44d6-98ee-14bd7a1beaf7",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L06",
+    "title": "Ascorbic acid, aroma compounds and browning of orange juices related to PET packaging materials and pH",
+    "doi": "10.1002/jsfa.2597",
+    "source_url": "https://scijournals.onlinelibrary.wiley.com/doi/10.1002/jsfa.2597",
+    "local_file": "OJ-L06.md",
+    "library_id": "424a80ae-c8eb-481c-8e8d-a5f02172d25e",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L07",
+    "title": "Changes in nutritional and sensory properties of orange juice packed in PET bottles: An experimental and modelling approach",
+    "doi": "10.1016/j.foodchem.2013.06.076",
+    "source_url": "https://www.sciencedirect.com/science/article/abs/pii/S0308814613008534",
+    "local_file": "OJ-L07.md",
+    "library_id": "807f2349-0996-4b22-9db9-d589a327fa9e",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L08",
+    "title": "Ascorbic acid content of commercial fruit juices and its rate of loss upon storage",
+    "doi": "10.1016/S0308-8146(00)00093-5",
+    "source_url": "https://www.sciencedirect.com/science/article/pii/S0308814600000935",
+    "local_file": "OJ-L08.md",
+    "library_id": "fbc53ff7-f1ca-4a2b-8d7e-30de2b7c59e3",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L09",
+    "title": "Quality changes of pasteurised orange juice during storage: A kinetic study of specific parameters and their relation to colour instability",
+    "doi": "10.1016/j.foodchem.2015.03.131",
+    "source_url": "https://www.sciencedirect.com/science/article/pii/S0308814615005129",
+    "local_file": "OJ-L09.md",
+    "library_id": "b1a773cb-0176-41ba-9db9-c6c7c1be4ccc",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L10",
+    "title": "Degradation of vitamin C in citrus juice concentrates during storage",
+    "doi": "10.1016/j.jfoodeng.2005.03.026",
+    "source_url": "https://www.sciencedirect.com/science/article/pii/S0260877405001457",
+    "local_file": "OJ-L10.md",
+    "library_id": "d05c5fa3-13a0-47ee-a950-8db20a8c5dd0",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L11",
+    "title": "Effect of storage on the content of polyphenols, vitamin C and the antioxidant activity of orange juices",
+    "doi": "10.1016/j.jfca.2006.02.012",
+    "source_url": "https://www.sciencedirect.com/science/article/pii/S0889157506000548",
+    "local_file": "OJ-L11.md",
+    "library_id": "62d9f43b-bb31-44fb-9a56-8f2999602f39",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  },
+  {
+    "code": "OJ-L12",
+    "title": "Effects of hydrogen peroxide on the stability of ascorbic acid during storage in various fruit juices",
+    "doi": "10.1016/j.foodchem.2004.02.011",
+    "source_url": "https://www.sciencedirect.com/science/article/pii/S0308814604001633",
+    "local_file": "OJ-L12.md",
+    "library_id": "dd088588-117b-4a3a-8a50-de5acd81f95a",
+    "content_scope": "bibliography and abstract-based summary",
+    "pdf_file": null
+  }
+]
