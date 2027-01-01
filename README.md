@@ -59,7 +59,18 @@ Set-Location backend
 | `BAILIAN_VLM_TEMPERATURE` | 生成温度 |
 | `BAILIAN_VLM_ENABLE_THINKING` | 格物助手的思考模式开关 |
 
-也可使用 `LLM_BASE_URL`、`LLM_API_KEY` 和 `LLM_MODEL`。后端向基址追加 `/chat/completions`，每次调用时重新读取配置。真实密钥和 SQLite 数据库保存在本地，Git 仅包含配置模板。启用 AI 跟进或把资料加入对话时，相关内容会按该功能的资料范围发送到你配置的服务。
+也可使用 `LLM_BASE_URL`、`LLM_API_KEY` 和 `LLM_MODEL`。后端向基址追加 `/chat/completions`，每次调用时重新读取配置。真实密钥、个人工作区和运行中的数据库保存在本地。启用 AI 跟进或把资料加入对话时，相关内容会按该功能的资料范围发送到你配置的服务。
+
+## 独立科研案例库与 34 题评测
+
+按[科研案例整合与使用说明](格物_科研案例整合与使用说明.md)查看橙汁、根际土壤碳和全氟羧酸三个课题。在仓库根目录安装好依赖后，运行以下命令。
+
+```powershell
+npm.cmd --prefix frontend run build -- --outDir ../.runtime/research-ui
+./.venv/Scripts/python.exe -B -X utf8 demo/demo_server.py research
+```
+
+打开[案例库](http://127.0.0.1:5182/projects)或[样品与数据](http://127.0.0.1:5182/data)。首次启动从 `evaluation/34/research.db` 复制到 `.runtime/research-34.db`，后续使用已有副本。此入口禁用外部模型。按 Ctrl+C 停止。可离线查阅[评测资料与判分结果](evaluation/34/)。
 
 ## 使用
 

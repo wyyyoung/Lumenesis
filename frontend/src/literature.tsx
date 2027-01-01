@@ -297,7 +297,13 @@ export function ProjectLibrary({
             <article className="card library-volume" key={paper.id}>
               <div className="volume-cover">
                 <FileText size={28} strokeWidth={1.45} />
-                <span>{paper.filename.split(".").pop()?.toUpperCase()}</span>
+                <span>
+                  {paper.filename.toLowerCase().endsWith(".pdf")
+                    ? "PDF"
+                    : paper.details?.source_url
+                      ? "链接"
+                      : paper.filename.split(".").pop()?.toUpperCase()}
+                </span>
               </div>
               <div>
                 <button
@@ -308,7 +314,11 @@ export function ProjectLibrary({
                   {paper.title}
                 </button>
                 <p>
-                  {paper.pages} 页 · {formatDate(paper.created_at)} 加入
+                  {paper.details?.source_url &&
+                  !paper.filename.toLowerCase().endsWith(".pdf")
+                    ? "期刊文献"
+                    : `${paper.pages} 页`}{" "}
+                  · {formatDate(paper.created_at)} 加入
                 </p>
                 <div className="volume-links">
                   <a
@@ -373,8 +383,15 @@ export function PaperDrawer({
         <div className="paper-drawer">
           <h2>{paper.title}</h2>
           <p>
-            {paper.filename} · {paper.pages} 页
+            {[
+              paper.details?.authors,
+              paper.details?.year,
+              paper.details?.journal,
+            ]
+              .filter(Boolean)
+              .join(" · ") || `${paper.filename} · ${paper.pages} 页`}
           </p>
+          {paper.details?.doi && <p>DOI · {paper.details.doi}</p>}
           <Button
             type="primary"
             href={paperLink(projectId, paper.id)}
@@ -384,6 +401,21 @@ export function PaperDrawer({
           >
             打开原文
           </Button>
+          {paper.details?.abstract && (
+            <section>
+              <h3>文献概况</h3>
+              <p>{paper.details.abstract}</p>
+            </section>
+          )}
+          {paper.details?.relevance && (
+            <section>
+              <h3>与本课题的关系</h3>
+              <p>{paper.details.relevance}</p>
+            </section>
+          )}
+          {paper.details?.scope && (
+            <p className="muted">{paper.details.scope}</p>
+          )}
           <h3>关联实验记录 · {links.length} 条</h3>
           {links.length ? (
             links.map(({ record, passages }) => (

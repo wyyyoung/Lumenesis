@@ -6,10 +6,11 @@ from collections import Counter
 from io import BytesIO
 from math import log
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Response, UploadFile
+from fastapi.responses import RedirectResponse
 from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
@@ -74,7 +75,7 @@ def extract(raw, suffix):
 
 
 def metadata(row):
-    return {key: getattr(row, key) for key in ("id", "title", "filename", "pages", "size_bytes", "created_at")}
+    return {key: getattr(row, key) for key in ("id", "title", "filename", "pages", "size_bytes", "created_at", "details")}
 
 
 @router.get("")
@@ -126,6 +127,10 @@ def paper_for_project(db, project_id, paper_id):
 @router.get("/{paper_id}/file")
 def original(project_id: str, paper_id: str, db: Session = Depends(session)):
     row = paper_for_project(db, project_id, paper_id)
+    source_url = (row.details or {}).get("source_url", "")
+    parsed = urlparse(source_url)
+    if not row.filename.lower().endswith(".pdf") and parsed.scheme in {"http", "https"} and parsed.hostname:
+        return RedirectResponse(source_url, status_code=302, headers={"Cache-Control": "no-store"})
     media = "application/pdf" if row.filename.lower().endswith(".pdf") else "text/plain"
     return Response(row.content, media_type=media, headers={"Content-Disposition": "inline; filename*=UTF-8''" + quote(row.filename),
                     "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
