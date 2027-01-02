@@ -64,6 +64,12 @@ Set-Location backend
 
 ## 独立科研案例库与 34 题评测
 
+### 四课题本地演示库
+
+仓库另带有 `demo/four-projects.db`：在原有三个课题之外，预置了“三瓶橙汁”J01–J25 正式记录与 J26 草稿。关闭当前占用 8000、5174 端口的服务后，在项目根目录运行 `./scripts/start-four-projects.ps1 -OpenBrowser`。首次启动会复制快照到 `.runtime/four-projects.db`；后续重启沿用该运行副本，页面操作不会修改仓库快照或个人主库。需要停止时运行 `./scripts/stop.ps1`。数据分段和后续录制顺序见[三瓶橙汁 v10 分段输入](demo/three-bottles-v10/README.md)。
+
+以下 34 题评测仍使用独立的三课题冻结库，四课题演示不会改变其输入和报告。
+
 按[科研案例整合与使用说明](格物_科研案例整合与使用说明.md)查看橙汁、根际土壤碳和全氟羧酸三个课题。在仓库根目录安装好依赖后，运行以下命令。
 
 ```powershell
