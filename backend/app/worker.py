@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from .analysis import build_inputs, current_job, later, scope_hash, validate_findings
+from .comparisons import current_calculations
 from .database import SessionLocal
 from .research_state import basis
 from .llm import configuration
@@ -28,6 +29,9 @@ records 中的同编号、相似内容和日期只供查找，不能证明同一
 只提醒会影响下一步的发现。归档、重复事实、已有检查不重复提醒。不能把历史复盘或助手建议冒充本人已确认的经验。
 同一实物多次测量不能当独立样本。分别说明支持、反例、不同批次或方法的限制、可区分两种解释的最小验证。无检验不称显著，不臆测机理。
 数值只引用原句或 calculations 中已通过的值，计算请引用 calculation_id，不自行运算。每个数值及对象编号都必须有相应证据。
+原表留在本地，表格手记即使只有标题也要查看 calculations。joint 为跨表复算，已按同批同源、已固定条件和配对完整性筛选。先查原计划、目标指标和原对照，再检查同范围其他实测组，不以差距大小挑选。交代原预期、实际观察、替代比较能固定哪些因素、反例、尚未固定的条件和最需要补的证据。多因素变化只能提出假说，不可推断机制。
+引用 joint 时在 evidence 同时写 calculation_id（复制 id）、statement（原样复制，含组别顺序、等号、单位和样本数）、source_id 及该记录的标题原文。至少一项计算来自 R1。数值、单位和方向由程序显示，标题和解释不再写数字、组别编号或大小方向。status 非 ok 只可用于 missing_evidence，指出一个关键缺口。若仅有配对缺口，不要编造比较结论。
+context.questions 仅含研究者保存且与当前计划有关的问题。相关发现必须在 findings 对应条目附 question_id 和 question_version，分别复制 id、version。说明本次安排覆盖什么、针对 missing 还缺什么，别重复建议 covered 已有安排。没有对应问题时不得声称研究者保存过问题。
 如果缺少对象归属、方法或旧决定，且尚无 lookup 指定的补查记录，可返回 lookup 字符串指定一次补查的编号或关键词。
 补查后仍不足，保留独立观察并只问影响判断的一项缺失信息，勿据此作归属断言。
 严格输出 JSON，包含 summary（不带数字的总结）、question（正在解决的问题）、facts、findings 和可选 lookup。
@@ -49,6 +53,8 @@ def validation_feedback(error):
 
 def title_only_result(inputs):
     current = inputs["model_records"][0]
+    if inputs["records"][0].get("fields"):
+        return None
     title = current["title"].strip()
     if (not title or current["plain_text"].strip() not in ("", title)
             or any(current[field].strip() for field in ("conditions", "results", "thoughts", "next_steps"))):
@@ -68,12 +74,37 @@ def title_only_result(inputs):
     }
 
 
+def model_payload(inputs):
+    context = inputs["context"]
+    allowed = ("id", "version", "task", "trigger", "check", "exception", "checked", "requirement")
+    rules = [{k: rule[k] for k in allowed if k in rule} for rule in context["experiences"]]
+    reviews = [{**{k: r[k] for k in ("branch", "recommendation", "gaps", "deviation")},
+                "observations": [{k: o[k] for k in ("group", "unit", "value", "n", "formula")}
+                                 for o in r["observations"][:12]]} for r in context["reviews"]]
+    questions = []
+    for question in context["questions"]:
+        source = {k: question[k] for k in ("id", "version", "question", "covered", "missing", "matched")}
+        source["evidence"] = []
+        for ref in question["evidence"]:
+            item = {k: ref[k] for k in ("field", "quote", "role", "version", "calculation_id") if k in ref}
+            if ref.get("calculation"):
+                calc = ref["calculation"]
+                item["calculation"] = {k: calc[k] for k in ("status", "group", "unit", "n", "value", "formula")}
+            source["evidence"].append(item)
+        questions.append(source)
+    payload = {key: inputs.get(key) for key in ("project", "links")}
+    payload["context"] = dict(plans=context["plans"], experiences=rules, reviews=reviews, questions=questions)
+    payload["calculations"] = [{k: v for k, v in c.items() if k not in ("record_id", "versions", "mapping_id")}
+                               for c in inputs["calculations"]]
+    payload.update(records=inputs["model_records"], lookup=inputs.get("trace", {}).get("lookup", ""))
+    return payload
+
+
 async def analyze(inputs, previous=None, issues=""):
     config = configuration()
     if not config["configured"]:
         raise ValueError("模型尚未连接，请核对后端配置后重试。")
-    payload = {key: inputs.get(key) for key in ("project", "links", "calculations", "context")}
-    payload.update(records=inputs["model_records"], lookup=inputs.get("trace", {}).get("lookup", ""))
+    payload = model_payload(inputs)
     messages = [{"role": "system", "content": INSTRUCTION},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     if previous is not None:
@@ -162,6 +193,34 @@ def restart_for_scope(db, job):
     job.error, job.updated_at = "资料已有更新，正在重新核查。", now()
 
 
+def finding_dependencies(inputs, finding, evidence):
+    context = inputs["context"]
+    identifiers = {e["record_id"] for e in evidence}
+    aliases = {e["source_id"] for e in evidence}
+    dependencies = set(identifiers)
+    for ref in evidence:
+        calc = ref["calculation"]
+        if calc:
+            dependencies.add(calc["mapping_id"])
+            dependencies.update(calc.get("versions", {}))
+    links = {key for key, link in zip(inputs.get("link_ids", []), inputs["links"])
+             if {link["from"][0], link["to"][0]} <= aliases}
+    for plan in context["plans"]:
+        if finding.kind == "decision_review" or identifiers.intersection(plan["source_ids"]):
+            dependencies.update([plan["id"], *plan["source_ids"]])
+            if plan.get("question_id"):
+                dependencies.add(plan["question_id"])
+    for rule in context["experiences"]:
+        dependencies.update([rule["id"], rule["source_id"]])
+    for question in context.get("questions", []):
+        if question["id"] == finding.question_id:
+            dependencies.update([question["id"], *question["source_ids"], *question.get("dependency_ids", [])])
+            links.update(question["link_ids"])
+            evidence[0]["question"] = question
+    for ref in evidence:
+        ref.update(dependencies=sorted(dependencies | links), link_ids=sorted(links))
+
+
 def finish(identifier, token, raw=None, error=""):
     with SessionLocal() as db:
         begin_write(db)
@@ -191,6 +250,12 @@ def finish(identifier, token, raw=None, error=""):
             db.commit()
             return
         result = validate_findings(raw, job.inputs)
+        calculations = {c["id"]: c for c in job.inputs.get("calculations", [])}
+        cited_calcs = [calculations.get(e.calculation_id) for f in result.findings for e in f.evidence]
+        if not current_calculations(db, job.project_id, cited_calcs):
+            restart_for_scope(db, job)
+            db.commit()
+            return
         saved = result.model_dump()
         # Summary is derived only from findings that passed the same checks as the detail.
         saved["summary"] = " · ".join(f.title for f in result.findings) or "已核查，本次没有需要处理的新发现。"
@@ -198,7 +263,6 @@ def finish(identifier, token, raw=None, error=""):
             source = next(r for r in job.inputs["records"] if r["source_id"] == fact["source_id"])
             fact.update(record_id=source["id"], version=source["version"])
         job.result, job.status = saved, "succeeded"
-        calculations = {c["id"]: c for c in job.inputs.get("calculations", [])}
         previous = list(db.scalars(select(Notification).where(Notification.record_id == job.record_id,
                                          Notification.validity == "valid")))
         lookup = {row["source_id"]: row for row in job.inputs["records"]}
@@ -211,6 +275,8 @@ def finish(identifier, token, raw=None, error=""):
                 evidence.append({**ref.model_dump(), "record_id": source["id"], "version": source["version"],
                                  "title": source["title"], "snapshot": source,
                                  "calculation": calculations.get(ref.calculation_id)})
+            finding_dependencies(job.inputs, finding, evidence)
+            cited.update(k for e in evidence for k in e["dependencies"] if k in job.inputs["basis"]["versions"])
             saved["findings"][position]["evidence"] = [{k:v for k,v in e.items() if k != "snapshot"} for e in evidence]
             duplicate = next((n for n in previous if n.title == finding.title and n.kind == finding.kind), None)
             if duplicate and duplicate.suggestion == finding.suggestion and duplicate.evidence == evidence:

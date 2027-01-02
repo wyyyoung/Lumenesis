@@ -15,6 +15,7 @@ from .research_state import authorized, basis, capture, live_links
 from .review import build_inputs, validate_findings
 from .decisions import decision_version
 from .calculations import calculation_version
+from .comparisons import current_calculations
 
 router = APIRouter()
 
@@ -43,15 +44,26 @@ def submitted(db, row, previous_project=None):
         reconsider(db, row.project_id, row.id, f"revision:{row.id}:{row.version}")
 
 
-def reconsider(db, project_id, dependency_id, reason):
+def reconsider(db, project_id, dependency_id, reason, record_id=None):
     """Reopen only findings which cited this version, link, plan or rule."""
     pending = set()
+    current = {}
     for notice in db.scalars(select(Notification).where(Notification.project_id == project_id,
                                                         Notification.validity == "valid")):
+        if record_id and notice.record_id != record_id:
+            continue
         job = db.get(AnalysisJob, notice.job_id)
         deps = {notice.record_id, *(e["record_id"] for e in notice.evidence)}
-        deps.update(job.inputs.get("dependencies", []))
-        if dependency_id in deps:
+        for ref in notice.evidence:
+            deps.update(ref.get("dependencies", job.inputs.get("dependencies", [])))
+        changed = dependency_id in deps
+        if not changed and reason.startswith("revision:"):
+            # A previously unrelated table can now contribute to a particular comparison.
+            citations = [ref.get("calculation") for ref in notice.evidence]
+            citations.extend(e.get("calculation") for ref in notice.evidence
+                             for e in ref.get("question", {}).get("evidence", []))
+            changed = not current_calculations(db, project_id, citations, current)
+        if changed:
             notice.validity = "stale"
             job.status = "stale"
             if notice.record_id != dependency_id:
@@ -73,7 +85,7 @@ def enqueue(db, row, reason="submit"):
                          AnalysisJob.flow_version == 2, AnalysisJob.reason == reason))
     if previous:
         return previous
-    if reason.startswith("mapping:"):
+    if reason.startswith("mapping:") and not reason.startswith("mapping:joint:"):
         reconsider(db, row.project_id, row.id, reason)
     stamp = now()
     job = AnalysisJob(id=str(uuid4()), workspace_id=WORKSPACE_ID, project_id=row.project_id, record_id=row.id,

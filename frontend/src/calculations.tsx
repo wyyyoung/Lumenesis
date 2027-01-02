@@ -5,6 +5,12 @@ import { Calculator } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, write } from "./api";
 import { CardTitle, Failure, Loading } from "./components";
+import {
+  JointPanel,
+  JointResults,
+  type JointResult,
+  type JointRule,
+} from "./jointCalculations";
 import "./calculations.css";
 
 type Table = { label: string; columns: string[]; value?: string[][] };
@@ -13,8 +19,11 @@ type Origin = {
   mapping_id: string;
   record_id: string;
   version: number;
+  joint?: boolean;
+  versions?: Record<string, number>;
+  alternative_control?: string;
 };
-type Result = Origin & {
+export type Result = Origin & {
   group: string;
   mapping: Mapping;
   field_index: number;
@@ -41,7 +50,7 @@ type Result = Origin & {
     computed: number;
   }[];
 };
-type Mapping = {
+export type Mapping = {
   entity: string;
   value: string;
   unit: string;
@@ -64,7 +73,7 @@ type Mapping = {
   threshold: number | null;
   direction: string;
 };
-type SourceTable = {
+export type SourceTable = {
   record_id: string;
   version: number;
   title: string;
@@ -74,7 +83,11 @@ type SourceTable = {
   mapping_version: number;
   results: string;
 };
-type Data = { tables: SourceTable[]; calculations: Result[] };
+type Data = {
+  tables: SourceTable[];
+  calculations: Result[];
+  rules: JointRule[];
+};
 
 const endpoint = (projectId: string) =>
   "/projects/" + projectId + "/calculations";
@@ -254,19 +267,47 @@ export function CalculationSource({
     "/versions/" +
     result.version;
   const source = useQuery({
-    queryKey: ["calculation-source", path],
+    queryKey: [
+      "calculation-source",
+      path,
+      result.id,
+      result.versions,
+      result.alternative_control,
+    ],
     enabled: open,
-    queryFn: () =>
-      api<{ title: string; field: Table; calculations: Result[] }>(path),
+    queryFn: async () => {
+      if (result.joint || result.versions) {
+        const { id, mapping_id, versions } = result;
+        const joint = await write<JointResult>(
+          endpoint(projectId) + "/joint/source",
+          "POST",
+          {
+            id,
+            mapping_id,
+            versions,
+            alternative_control: result.alternative_control,
+          },
+        );
+        return { joint };
+      }
+      return api<{ title: string; field: Table; calculations: Result[] }>(path);
+    },
   });
-  const item = source.data?.calculations.find((x) => x.id === result.id);
+  const item =
+    source.data &&
+    "calculations" in source.data &&
+    source.data.calculations.find((x) => x.id === result.id);
   return (
     <>
       <Button size="small" onClick={() => setOpen(true)}>
         查看计算依据
       </Button>
       <Modal
-        title={"原表复算 · 记录 v" + result.version}
+        title={
+          result.joint || result.versions
+            ? "跨记录复算 · 原始依据"
+            : "原表复算 · 记录 v" + result.version
+        }
         open={open}
         onCancel={() => setOpen(false)}
         footer={null}
@@ -274,8 +315,10 @@ export function CalculationSource({
       >
         {source.isError ? (
           <Failure error={source.error} retry={source.refetch} />
-        ) : source.isPending ? (
+        ) : source.isPending || source.isFetching ? (
           <Loading />
+        ) : "joint" in source.data ? (
+          <JointResults results={[source.data.joint]} />
         ) : item && source.data.field ? (
           <>
             <p>
@@ -592,20 +635,52 @@ function MappingForm({
 
 export function Calculations({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState("");
+  const [joint, setJoint] = useState<boolean>();
   const data = useQuery({
     queryKey: ["calculations", projectId],
     queryFn: () => api<Data>(endpoint(projectId)),
   });
   if (data.isPending) return <Loading />;
   if (data.isError) return <Failure error={data.error} retry={data.refetch} />;
-  const { tables, calculations } = data.data;
+  const { tables, calculations, rules = [] } = data.data;
+  const multi = joint ?? rules.length > 0;
   const key = (source: SourceTable) =>
     source.record_id + ":" + source.field_index;
   const source = tables.find((t) => key(t) === selected) || tables[0];
   return (
     <section className="card calc-panel" aria-label="原表复算">
       <CardTitle icon={Calculator} title="原表复算" />
-      {source ? (
+      {(source || rules.length > 0) && (
+        <div className="calc-head">
+          <Button
+            type={!multi ? "primary" : "default"}
+            aria-pressed={!multi}
+            onClick={() => setJoint(false)}
+          >
+            单表复算
+          </Button>
+          <Button
+            type={multi ? "primary" : "default"}
+            aria-pressed={multi}
+            onClick={() => setJoint(true)}
+          >
+            跨记录复算
+          </Button>
+        </div>
+      )}
+      {multi ? (
+        <JointPanel
+          key={projectId}
+          tables={tables}
+          endpoint={endpoint(projectId) + "/joint"}
+          rules={rules}
+          results={calculations.filter(
+            (r): r is JointResult => r.joint === true,
+          )}
+          suggest={suggest}
+          unitOf={unitOf}
+        />
+      ) : source ? (
         <>
           <label>
             已提交的表格

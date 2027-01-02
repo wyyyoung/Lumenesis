@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Button,
@@ -15,6 +15,7 @@ import { ClipboardCheck, BookMarked, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, formatDate, write } from "./api";
 import { CardTitle, Failure } from "./components";
+import { CalculationSource } from "./calculations";
 import "./decisions.css";
 
 type Source = {
@@ -23,10 +24,14 @@ type Source = {
   text: string;
   selected: boolean;
   control_id?: string;
+  record_id?: string;
+  original?: boolean;
 };
-type Group = { name: string; n: number };
+type Group = { name: string; n: number | null };
 type Proposal = {
   explanation: string;
+  changes?: string;
+  local_only: boolean;
   groups: Group[];
   fixed: string;
   metric: string;
@@ -37,10 +42,17 @@ type Proposal = {
 type Plan = Omit<Proposal, "explanation"> & {
   confirmed: boolean;
   question: string;
+  question_id: string;
+  question_version: number;
+  original_id: string;
+  original_version: number;
+  original?: { title: string; text: string };
+  joint?: boolean;
   available: number | null;
   resources: string;
   mapping_id: string;
   target: string;
+  target_time: string;
   unit: string;
   direction: "gte" | "lte";
   threshold: number | null;
@@ -66,6 +78,8 @@ type Review = {
   version: number;
   record_id: string;
   record_version: number;
+  execution_versions?: Record<string, number>;
+  decision_version?: number | null;
   deviation: string;
   branch: "revise" | "retain" | "defer";
   recommendation: string;
@@ -101,6 +115,9 @@ type Experience = {
   check: string;
   exception: string;
   checked: string;
+  requirement: "plan" | "execution";
+  source_field: string;
+  source_quote: string;
   source_id: string;
   source_version: number;
   decision_id: string;
@@ -110,7 +127,13 @@ type Experience = {
   state: "enabled" | "disabled" | "note";
 };
 type Rule = Header & { kind: "experience"; content: Experience };
-type Row = { id: string; version: number; title: string; reflection: string };
+type Row = {
+  id: string;
+  version: number;
+  title: string;
+  reflection: string;
+  created_at: string;
+};
 type Data = {
   locked: number;
   history: (PlanItem | Action | Rule)[];
@@ -118,8 +141,18 @@ type Data = {
   records: Row[];
   issues: Record<string, string>;
   reminders: { id: string; record_id: string }[];
+  confirmations: {
+    id: string;
+    version: number;
+    rule_id: string;
+    record_id: string;
+  }[];
 };
 type Metric = {
+  joint?: boolean;
+  versions?: Record<string, number>;
+  target_time?: string;
+  issues?: string[];
   label: string;
   mapping_id: string;
   id: string;
@@ -153,7 +186,12 @@ const tag = (item?: Header) =>
   item ? { id: item.id, expected_version: item.version } : {};
 const newPlan: Plan = {
   confirmed: false,
+  local_only: false,
   question: "",
+  question_id: "",
+  question_version: 0,
+  original_id: "",
+  original_version: 0,
   available: null,
   resources: "",
   groups: [],
@@ -161,6 +199,7 @@ const newPlan: Plan = {
   metric: "",
   mapping_id: "",
   target: "",
+  target_time: "",
   unit: "",
   threshold: null,
   direction: "gte",
@@ -189,6 +228,8 @@ function useSave(projectId: string, path: string, onDone?: () => void) {
       }),
     onSuccess: () => {
       cache.invalidateQueries({ queryKey: ["decisions", projectId] });
+      if (path === "plans")
+        cache.invalidateQueries({ queryKey: ["questions", projectId] });
       cache.invalidateQueries({ queryKey: ["research"] });
       message.success("已保存，可在课题中回查版本。");
       onDone?.();
@@ -197,15 +238,18 @@ function useSave(projectId: string, path: string, onDone?: () => void) {
   });
 }
 
-export function DesignButton({
-  projectId,
-  notificationId = "",
-  item,
-}: {
-  projectId: string;
+type DesignProps = Props & {
   notificationId?: string;
+  questionId?: string;
+  questionVersion?: number;
+  questionText?: string;
+  originalId?: string;
+  originalVersion?: number;
   item?: PlanItem;
-}) {
+};
+
+export function DesignButton(props: DesignProps) {
+  const { item } = props;
   const [open, setOpen] = useState(false);
   const title = item
     ? item.content.confirmed
@@ -217,33 +261,33 @@ export function DesignButton({
       <Button onClick={() => setOpen(true)} type={item ? "default" : "primary"}>
         {title}
       </Button>
-      {open && (
-        <PlanEditor
-          projectId={projectId}
-          notificationId={item?.content.notification_id || notificationId}
-          item={item}
-          close={() => setOpen(false)}
-        />
-      )}
+      {open && <PlanEditor {...props} close={() => setOpen(false)} />}
     </>
   );
 }
 
 function PlanEditor({
   projectId,
-  notificationId,
+  notificationId = "",
+  questionId = "",
+  questionVersion = 0,
+  questionText = "",
+  originalId = "",
+  originalVersion = 0,
   item,
   close,
-}: Props & { notificationId: string; item?: PlanItem; close: () => void }) {
-  const [p, update] = useState<Plan>(
-    item?.content || {
-      ...newPlan,
-      notification_id: notificationId,
-      question: notificationId
-        ? "核查选中的建议，哪种验证最能区分不同解释？"
-        : "",
-    },
-  );
+}: DesignProps & { close: () => void }) {
+  const [p, update] = useState<Plan>({
+    ...newPlan,
+    notification_id: notificationId,
+    question_id: questionId,
+    question_version: questionVersion,
+    question: questionText,
+    original_id: originalId,
+    original_version: originalVersion,
+    ...item?.content,
+    local_only: !!(item?.content.local_only || item?.content.control_id),
+  });
   const [keys, select] = useState<string[] | undefined>(item?.content.keys);
   const [control, setControl] = useState(item?.content.control_id || "");
   const [candidate, pick] = useState<string>();
@@ -259,22 +303,28 @@ function PlanEditor({
   const permission = useSave(projectId, "controls", () =>
     switchControl(granted ? "" : candidate || ""),
   );
+  const link = {
+    notification_id: p.notification_id,
+    question_id: p.question_id,
+    question_version: p.question_version,
+    original_id: p.original_id,
+    original_version: p.original_version,
+    control_id: control,
+  };
   const cards = useQuery({
-    queryKey: [
-      "design",
-      projectId,
-      notificationId,
-      control,
-      controls.data?.grant?.version,
-    ],
+    queryKey: ["design", projectId, link, controls.data?.grant?.version],
     enabled: !control || granted === control,
+    refetchOnWindowFocus: false,
+    retry: false,
     queryFn: () =>
       api<Source[]>(
         endpoint(projectId) +
-          "/design-context?notification_id=" +
-          encodeURIComponent(notificationId) +
-          "&control_id=" +
-          encodeURIComponent(control),
+          "/design-context?" +
+          new URLSearchParams({
+            ...link,
+            question_version: String(link.question_version),
+            original_version: String(link.original_version),
+          }),
       ),
   });
   const calculations = useQuery({
@@ -283,6 +333,7 @@ function PlanEditor({
       api<{ calculations: Metric[] }>(endpoint(projectId) + "/calculations"),
   });
   const metrics = calculations.data?.calculations || [];
+  const original = cards.data?.find((c) => c.original);
   const chosen = (cards.data || []).filter((c) =>
     keys ? keys.includes(c.key) : c.selected,
   );
@@ -321,12 +372,15 @@ function PlanEditor({
         available: p.available,
         resources: p.resources,
         keys: included,
-        notification_id: notificationId,
-        control_id: control,
+        ...link,
       }),
     onSuccess: (proposal) => {
-      const { explanation, ...fields } = proposal;
-      change({ ...fields, proposal });
+      const { explanation, changes, ...fields } = proposal;
+      change({
+        ...fields,
+        proposal,
+        local_only: p.local_only || proposal.local_only,
+      });
     },
   });
   const save = useSave(projectId, "plans", close);
@@ -338,13 +392,15 @@ function PlanEditor({
       ...fields,
       proposal: p.proposal,
       keys: included,
-      notification_id: notificationId,
-      control_id: control,
+      ...link,
       confirmed,
       ...tag(item),
     });
   };
-  const total = p.groups.reduce((n, g) => n + g.n, 0);
+  const total = p.groups.reduce((n, g) => n + (g.n ?? 0), 0);
+  const pending =
+    p.groups.some((g) => g.n == null) ||
+    (p.threshold != null && (p.available == null || !p.groups.length));
   const over = p.available != null && total > p.available;
   const changed = !!cards.data && !!keys && included.length < keys.length;
   const disabled =
@@ -352,6 +408,8 @@ function PlanEditor({
     save.isPending ||
     permission.isPending ||
     !cards.data ||
+    cards.isFetching ||
+    cards.isError ||
     changed ||
     (!!control && granted !== control);
   return (
@@ -367,15 +425,28 @@ function PlanEditor({
         <fieldset
           disabled={design.isPending || save.isPending || permission.isPending}
         >
+          {p.question_id && (
+            <Tag color="blue">
+              已保存问题 {p.question_id.slice(0, 8)} · v{p.question_version}
+            </Tag>
+          )}
           <label>
             待验证的问题或行动
             <Input.TextArea
               rows={2}
+              readOnly={!!p.question_id}
               value={p.question}
               onChange={(e) => refresh({ question: e.target.value })}
               placeholder="例如，是否需要恢复独立分装？"
             />
           </label>
+          {original && (
+            <div className="gw-review">
+              <strong>{original.label}</strong>
+              <p>{original.text}</p>
+              <small>确认后另存关联方案，保留原计划原文。</small>
+            </div>
+          )}
           <div className="gw-pair">
             <label>
               可用独立样品数
@@ -384,7 +455,7 @@ function PlanEditor({
                 precision={0}
                 value={p.available}
                 onChange={(v) => refresh({ available: v })}
-                placeholder="未确定"
+                placeholder="待定"
               />
             </label>
             <label>
@@ -490,7 +561,7 @@ function PlanEditor({
                   >
                     {c.label}
                   </Checkbox>
-                  {included.includes(c.key) && <p>{c.text}</p>}
+                  {included.includes(c.key) && !c.original && <p>{c.text}</p>}
                 </div>
               ))}
             </div>
@@ -508,8 +579,20 @@ function PlanEditor({
           {p.proposal && (
             <Alert
               type="info"
-              message="原始建议 · 待本人确认"
-              description={p.proposal.explanation}
+              message="建议增加或修改 · 待本人确认"
+              description={
+                <>
+                  {p.proposal.changes && <p>{p.proposal.changes}</p>}
+                  <strong>为什么需要改</strong>
+                  <p>{p.proposal.explanation}</p>
+                </>
+              }
+            />
+          )}
+          {(p.local_only || chosen.some((c) => c.control_id)) && (
+            <Alert
+              type="info"
+              message="引用其他课题对照后，本方案及后续版本仅供手动复核，不加入自动跟进，也不作为经验的来源决定。"
             />
           )}
           <h4>确认前可调整，离线时可直接手动填写</h4>
@@ -537,12 +620,13 @@ function PlanEditor({
               <InputNumber
                 aria-label={"第" + (i + 1) + "组独立样品数"}
                 min={1}
+                placeholder="待定"
                 precision={0}
                 value={g.n}
                 onChange={(v) =>
                   change({
                     groups: p.groups.map((g, j) =>
-                      i === j ? { ...g, n: v || 1 } : g,
+                      i === j ? { ...g, n: v } : g,
                     ),
                   })
                 }
@@ -562,19 +646,28 @@ function PlanEditor({
               icon={<Plus size={14} />}
               disabled={p.groups.length >= 12}
               onClick={() =>
-                change({ groups: [...p.groups, { name: "", n: 1 }] })
+                change({ groups: [...p.groups, { name: "", n: null }] })
               }
             >
               添加分组
             </Button>
             <span>
-              共 {p.groups.length} 组，需 {total} 份独立样品
+              共 {p.groups.length} 组，
+              {pending || !p.groups.length
+                ? "样品数待定"
+                : "需 " + total + " 份独立样品"}
             </span>
           </div>
           {over && (
             <Alert
               type="warning"
               message="已超出样品余量，请缩小验证范围或保留草稿。"
+            />
+          )}
+          {pending && (
+            <Alert
+              type="info"
+              message="数量待定时可保存草稿。确认定量方案前请填写可用样品数及各组数量。"
             />
           )}
           {p.proposal &&
@@ -598,11 +691,18 @@ function PlanEditor({
               placeholder="请先在原表确认映射，不选择时只作定性复核"
               value={
                 metrics.find(
-                  (m) => m.mapping_id === p.mapping_id && m.group === p.target,
+                  (m) =>
+                    m.mapping_id === p.mapping_id &&
+                    m.group === p.target &&
+                    (m.target_time || "") === p.target_time,
                 )?.id
               }
               options={metrics.map((m) => ({
-                label: m.label + " · " + m.group + " · " + m.unit,
+                label:
+                  (m.joint ? "联合 · " : "") +
+                  [m.label, m.group, m.target_time, m.unit]
+                    .filter(Boolean)
+                    .join(" · "),
                 value: m.id,
               }))}
               onChange={(id) => {
@@ -610,6 +710,7 @@ function PlanEditor({
                 change({
                   mapping_id: m?.mapping_id || "",
                   target: m?.group || "",
+                  target_time: m?.target_time || "",
                   unit: m?.unit || "",
                   threshold: m?.threshold ?? null,
                   direction: m?.direction || "gte",
@@ -662,7 +763,7 @@ function PlanEditor({
             </Button>
             <Button
               type="primary"
-              disabled={disabled || over}
+              disabled={disabled || over || pending}
               onClick={() => store(true)}
             >
               确认方案
@@ -680,6 +781,7 @@ function PlanReview({
   data,
 }: Props & { plan: PlanItem; data: Data }) {
   const [record, setRecord] = useState("");
+  const [additional, setAdditional] = useState<string[]>();
   const [deviation, setDeviation] = useState<string>();
   const [choice, setChoice] = useState("");
   const [reason, setReason] = useState("");
@@ -695,8 +797,16 @@ function PlanReview({
     (r) => r.id === (record || available[0]?.record_id),
   );
   const review = available.find((r) => r.record_id === row?.id);
+  const linked = Object.keys(review?.execution_versions || {}).filter(
+    (id) => id !== row?.id,
+  );
+  const selected = additional ?? linked;
+  const modified =
+    selected.length !== linked.length ||
+    selected.some((id) => !linked.includes(id));
   const unsaved =
-    deviation !== undefined && deviation.trim() !== (review?.deviation ?? "");
+    modified ||
+    (deviation !== undefined && deviation.trim() !== (review?.deviation ?? ""));
   const log = data.history.filter(
     (v): v is Action => v.kind === "action" && review?.linked === v.id,
   );
@@ -712,6 +822,14 @@ function PlanReview({
       plan_version: plan.version,
       record_id: row.id,
       record_version: row.version,
+      execution_versions:
+        p.joint && action === "link"
+          ? Object.fromEntries(
+              data.records
+                .filter((r) => r.id === row.id || selected.includes(r.id))
+                .map((r) => [r.id, r.version]),
+            )
+          : undefined,
       action,
       reason,
       choice,
@@ -724,43 +842,52 @@ function PlanReview({
     <>
       <p>
         <strong>原先约定</strong>　{p.metric}　
-        {p.threshold != null && (
+        {p.threshold == null ? (
+          "定性观察，不自动判定达标"
+        ) : (
           <>
-            {p.target} {p.direction === "gte" ? "≥" : "≤"} {p.threshold}{" "}
-            {p.unit}
+            {p.target} {p.target_time} {p.direction === "gte" ? "≥" : "≤"}{" "}
+            {p.threshold} {p.unit}
           </>
         )}
       </p>
       <details>
         <summary>查看预测、资源与保存的依据</summary>
         <p>
-          {p.resources}　{p.groups.map((g) => g.name + " × " + g.n).join("、")}
-          　{p.fixed}
+          {p.resources}　
+          {p.groups.map((g) => g.name + " × " + (g.n ?? "待定")).join("、")}　
+          {p.fixed}
         </p>
         <p>符合　{p.retain}</p>
         <p>相反　{p.revise}</p>
         <p>不足　{p.defer}</p>
         {p.proposal && (
           <p>
-            原始建议　{p.proposal.explanation}　
-            {p.proposal.groups.map((g) => g.name + " × " + g.n).join("、")}
+            原始建议　{p.proposal.changes}　{p.proposal.explanation}　
+            {p.proposal.groups
+              .map((g) => g.name + " × " + (g.n ?? "待定"))
+              .join("、")}
           </p>
         )}
         {p.sources?.map((c) => (
           <details key={c.key}>
             <summary>{c.label}</summary>
             <p>{c.text}</p>
+            {c.record_id && (
+              <Link to={"/records/" + c.record_id}>打开原始依据 ↗</Link>
+            )}
           </details>
         ))}
       </details>
       <label>
-        实际执行记录
+        {p.joint ? "实际执行记录 · 主记录" : "实际执行记录"}
         <Select
           value={row?.id}
           options={data.records.map((r) => ({
             value: r.id,
             label:
               (available.some((a) => a.record_id === r.id) ? "已匹配 · " : "") +
+              (r.created_at <= plan.created_at ? "事后补充 · " : "") +
               r.title +
               " · v" +
               r.version,
@@ -768,12 +895,36 @@ function PlanReview({
           placeholder="请选一篇正式手记"
           onChange={(id) => {
             setRecord(id);
+            setAdditional(undefined);
             setDeviation(undefined);
             setChoice("");
             setReason("");
           }}
         />
       </label>
+      {p.joint && row && (
+        <label>
+          本次联合复核的其他执行记录
+          <Select
+            mode="multiple"
+            value={selected}
+            options={data.records
+              .filter((r) => r.id !== row.id && r.created_at > plan.created_at)
+              .map((r) => ({
+                value: r.id,
+                label: r.title + " · v" + r.version,
+              }))}
+            placeholder="勾选本次读数和条件表，仅按所选记录复算"
+            onChange={setAdditional}
+          />
+        </label>
+      )}
+      {row && row.created_at <= plan.created_at && (
+        <Alert
+          type="warning"
+          message="事后补充 · 记录早于本版方案，不能作为新实验结果。"
+        />
+      )}
       {row && (
         <div className="gw-buttons">
           <Input
@@ -795,7 +946,7 @@ function PlanReview({
           {unsaved && (
             <Alert
               type="warning"
-              message="偏差尚未保存。请先保存执行记录，再根据新的复核结果决定。"
+              message="执行记录或偏差已修改。请先保存，再根据新的复核结果决定。"
             />
           )}
           <p>
@@ -807,7 +958,23 @@ function PlanReview({
           {review.observations.map((m) => (
             <p key={m.id}>
               {m.group}　{m.value ?? "未复算"} {m.unit} · n={m.n}　{m.formula}
-              　原表第 {m.rows.map((i) => i + 1).join("、")} 行
+              {!p.joint &&
+                !!m.rows.length &&
+                "　原表第 " + m.rows.map((i) => i + 1).join("、") + " 行"}
+              {!!m.issues?.length && "　" + m.issues.join("。")}
+              {!!p.mapping_id && (!p.joint || m.versions) && (
+                <CalculationSource
+                  projectId={projectId}
+                  result={{
+                    id: m.id,
+                    mapping_id: p.mapping_id,
+                    joint: p.joint,
+                    versions: m.versions,
+                    record_id: review.record_id,
+                    version: review.record_version,
+                  }}
+                />
+              )}
             </p>
           ))}
           {review.gaps.length > 0 && <p>{review.gaps.join("。")}</p>}
@@ -817,9 +984,18 @@ function PlanReview({
               message="原始资料已经变化。旧判断待复核，更新执行记录后再操作。"
             />
           )}
-          <Link to={"/records/" + review.record_id}>
-            打开执行手记 v{review.record_version} ↗
-          </Link>
+          <div className="gw-buttons">
+            {Object.entries(
+              review.execution_versions ?? {
+                [review.record_id]: review.record_version,
+              },
+            ).map(([id, version]) => (
+              <Link key={id} to={"/records/" + id}>
+                {data.records.find((r) => r.id === id)?.title || "打开执行手记"}{" "}
+                v{version} ↗
+              </Link>
+            ))}
+          </div>
           {active && (
             <p>
               <strong>{old ? "旧决定 · 待复核" : "本人决定"}</strong>　
@@ -920,6 +1096,14 @@ function PlanReview({
 
 function PlanSection({ projectId, data }: Props & { data: Data }) {
   const plans = data.history.filter((v): v is PlanItem => v.kind === "plan");
+  useEffect(() => {
+    if (!location.hash.startsWith("#plan-")) return;
+    const plan = document.getElementById(location.hash.slice(1));
+    if (plan instanceof HTMLDetailsElement) {
+      plan.open = true;
+      plan.scrollIntoView();
+    }
+  }, [projectId]);
   return (
     <>
       <CardTitle
@@ -944,19 +1128,67 @@ function PlanSection({ projectId, data }: Props & { data: Data }) {
         .slice()
         .reverse()
         .map((item) => (
-          <details className="gw-version" key={item.id + item.version}>
+          <details
+            className="gw-version"
+            key={item.id + item.version}
+            id={`plan-${item.id}-${item.version}`}
+          >
             <summary>
               <Tag color={item.content.confirmed ? "blue" : "default"}>
-                {item.content.confirmed ? "已确认" : "草稿"} · v{item.version}
+                {!item.content.confirmed
+                  ? "草稿"
+                  : data.reviews.some(
+                        (r) =>
+                          r.id === item.id &&
+                          r.version === item.version &&
+                          r.linked,
+                      )
+                    ? "已关联执行"
+                    : "待实验"}{" "}
+                · v{item.version}
               </Tag>
               {item.content.question}
+              {(item.content.local_only || item.content.control_id) && (
+                <Tag>仅手动复核</Tag>
+              )}
             </summary>
             <div className="gw-buttons">
               <span>{formatDate(item.created_at, true)}</span>
+              {item.content.question_id && (
+                <a
+                  href={"#question-" + item.content.question_id}
+                  onClick={() => {
+                    const q = document.getElementById(
+                      "question-" + item.content.question_id,
+                    );
+                    if (q instanceof HTMLDetailsElement) q.open = true;
+                  }}
+                >
+                  返回问题 · v{item.content.question_version}
+                </a>
+              )}
               {!plans.some(
                 (p) => p.id === item.id && p.version > item.version,
               ) && <DesignButton projectId={projectId} item={item} />}
             </div>
+            {item.content.original && (
+              <details>
+                <summary>
+                  原计划已有安排 · {item.content.original.title} · v
+                  {item.content.original_version}
+                </summary>
+                <p>{item.content.original.text}</p>
+                <Link to={"/records/" + item.content.original_id}>
+                  打开原计划 ↗
+                </Link>
+              </details>
+            )}
+            {!item.content.confirmed &&
+              item.content.groups.map((g) => (
+                <p key={g.name}>
+                  {g.name} · 独立样品数 {g.n ?? "待定"}
+                </p>
+              ))}
             {item.content.confirmed && (
               <PlanReview projectId={projectId} data={data} plan={item} />
             )}
@@ -966,12 +1198,23 @@ function PlanSection({ projectId, data }: Props & { data: Data }) {
   );
 }
 
+const recapFields: Record<string, string> = {
+  next_steps: "下一步",
+  thoughts: "想法",
+  results: "结果",
+  plain_text: "正文与实验信息",
+  conditions: "条件",
+};
+
 const emptyRule: Experience = {
   task: "",
   trigger: "",
   check: "",
   exception: "",
   checked: "",
+  requirement: "execution",
+  source_field: "",
+  source_quote: "",
   source_id: "",
   source_version: 0,
   decision_id: "",
@@ -986,12 +1229,44 @@ function RuleEditor({
   close,
 }: Props & { data: Data; item?: Rule; close: () => void }) {
   const save = useSave(projectId, "experiences", close);
-  const [rule, set] = useState<Experience>(item?.content || emptyRule);
+  const [rule, set] = useState<Experience>({ ...emptyRule, ...item?.content });
   const change = (fields: Partial<Experience>) =>
     set((rule) => ({ ...rule, ...fields }));
   const source = data.records.find(
     (r) => r.id === rule.source_id && r.version === rule.source_version,
   );
+  const preview = useQuery({
+    enabled: !!source,
+    queryKey: ["recap", projectId, source?.id, source?.version],
+    queryFn: () =>
+      api<{ version: number } & Record<string, string>>(
+        "/records/" + source!.id,
+      ),
+  });
+  const original =
+    preview.data?.version === source?.version ? preview.data : undefined;
+  const fields = Object.keys(recapFields).filter((k) => original?.[k]?.trim());
+  const field = rule.source_field || fields[0] || "";
+  const text = original?.[field] || "";
+  const quote = rule.source_field
+    ? rule.source_quote
+    : item &&
+        rule.source_id === item.content.source_id &&
+        item.content.source_version === rule.source_version
+      ? item.content.reason || ""
+      : source?.reflection || "";
+  const valid =
+    !!quote.trim() &&
+    text.includes(quote.trim()) &&
+    quote.trim().length <= 2000;
+  const choose = (key: string, fragment: string) =>
+    change({
+      source_field: key,
+      source_quote: fragment,
+      ...(!item && (rule.check === quote || !rule.check)
+        ? { check: fragment }
+        : {}),
+    });
   const extract = useMutation({
     mutationFn: () =>
       write<
@@ -999,6 +1274,8 @@ function RuleEditor({
       >(endpoint(projectId) + "/extract-check", "POST", {
         source_id: source!.id,
         source_version: source!.version,
+        source_field: field,
+        source_quote: quote.trim(),
       }),
     onSuccess: change,
   });
@@ -1006,14 +1283,23 @@ function RuleEditor({
     const fields = Object.fromEntries(
       Object.keys(emptyRule).map((k) => [k, rule[k as keyof Experience]]),
     );
-    save.mutate({ ...tag(item), ...fields, state });
+    save.mutate({
+      ...tag(item),
+      ...fields,
+      source_field: field,
+      source_quote: quote.trim(),
+      state,
+    });
   };
   const decisions = data.history.filter(
     (v): v is Action =>
       v.kind === "action" &&
       v.content.record_id === rule.source_id &&
       v.content.active?.version === v.version &&
-      v.content.active?.record_version === rule.source_version,
+      v.content.active?.record_version === rule.source_version &&
+      data.reviews.some(
+        (r) => r.linked === v.id && r.decision_version === v.version,
+      ),
   );
   return (
     <Modal
@@ -1039,6 +1325,8 @@ function RuleEditor({
               change({
                 source_id: id,
                 source_version: row.version,
+                source_field: "",
+                source_quote: "",
                 decision_id: "",
                 decision_version: 0,
                 check: item ? rule.check : row.reflection,
@@ -1046,11 +1334,64 @@ function RuleEditor({
             }}
           />
         </label>
-        {source?.reflection && (
-          <details>
-            <summary>预览复盘原句，或请助手提炼</summary>
-            <p>{source.reflection}</p>
+        {preview.error && (
+          <Alert type="warning" message={preview.error.message} />
+        )}
+        {source && !preview.isLoading && !fields.length && (
+          <Alert
+            type="warning"
+            message="来源已更新或没有可提炼的原文，请重新选择。"
+          />
+        )}
+        {source && !!fields.length && (
+          <div>
+            <label>
+              原文字段
+              <Select
+                disabled={extract.isPending}
+                value={field}
+                options={fields.map((k) => ({
+                  value: k,
+                  label: recapFields[k],
+                }))}
+                onChange={(key) =>
+                  choose(key, original![key].trim().slice(0, 2000))
+                }
+              />
+            </label>
+            <label>
+              在原文中选中要保留的连续句子
+              <Input.TextArea
+                readOnly
+                rows={4}
+                value={text}
+                disabled={extract.isPending}
+                onSelect={(e) => {
+                  const el = e.currentTarget;
+                  const part = el.value
+                    .slice(el.selectionStart, el.selectionEnd)
+                    .trim();
+                  if (part) choose(field, part);
+                }}
+              />
+            </label>
+            <label>
+              提炼和保存的原句 · v{source.version}
+              <Input.TextArea
+                rows={3}
+                value={quote}
+                disabled={extract.isPending}
+                onChange={(e) => choose(field, e.target.value)}
+              />
+            </label>
+            {!valid && (
+              <Alert
+                type="warning"
+                message="请从该字段选择不超过 2000 字的连续原文。"
+              />
+            )}
             <Button
+              disabled={!valid}
               loading={extract.isPending}
               onClick={() => extract.mutate()}
             >
@@ -1059,7 +1400,7 @@ function RuleEditor({
             {extract.error && (
               <Alert type="warning" message={extract.error.message} />
             )}
-          </details>
+          </div>
         )}
         {!!decisions.length && (
           <label>
@@ -1089,6 +1430,17 @@ function RuleEditor({
         <p>
           填写能在新计划中找到的任务与条件关键词。空格或逗号分隔，需同时满足。命中任一例外就跳过。
         </p>
+        <label>
+          什么时候停止提醒
+          <Select
+            value={rule.requirement}
+            options={[
+              { value: "execution", label: "实际执行完成或本人确认" },
+              { value: "plan", label: "计划已安排这项检查" },
+            ]}
+            onChange={(requirement) => change({ requirement })}
+          />
+        </label>
         {(["task", "trigger", "check", "exception", "checked"] as const).map(
           (field, i) => (
             <label key={field}>
@@ -1113,14 +1465,14 @@ function RuleEditor({
         <div className="gw-buttons">
           <Button onClick={close}>放弃</Button>
           <Button
-            disabled={save.isPending || extract.isPending}
+            disabled={!valid || save.isPending || extract.isPending}
             onClick={() => store("note")}
           >
             仅作手记
           </Button>
           <Button
             type="primary"
-            disabled={save.isPending || extract.isPending}
+            disabled={!valid || save.isPending || extract.isPending}
             onClick={() => store("enabled")}
           >
             确认启用
@@ -1133,6 +1485,7 @@ function RuleEditor({
 
 function RuleSection({ projectId, data }: Props & { data: Data }) {
   const save = useSave(projectId, "experiences");
+  const mark = useSave(projectId, "check-status");
   const [edit, set] = useState<Rule | null | undefined>();
   const rules = data.history.filter((v): v is Rule => v.kind === "experience");
   return (
@@ -1179,8 +1532,38 @@ function RuleSection({ projectId, data }: Props & { data: Data }) {
                 <Link to={"/records/" + c.source_id}>
                   {c.source_title} · v{c.source_version}
                 </Link>
-                　{c.reason}
+                　{recapFields[c.source_field]} · {c.reason}
               </p>
+              {data.confirmations
+                .filter((hit) => hit.rule_id === r.id)
+                .map((hit) => {
+                  const row = data.records.find(
+                    (record) => record.id === hit.record_id,
+                  )!;
+                  return (
+                    <p key={hit.id}>
+                      {row.title} · v{row.version}　本人已确认
+                      {c.requirement === "plan" ? "安排" : "完成"}
+                      <Button
+                        size="small"
+                        disabled={mark.isPending}
+                        onClick={() =>
+                          mark.mutate({
+                            id: hit.id,
+                            expected_version: hit.version,
+                            rule_id: r.id,
+                            rule_version: r.version,
+                            record_id: row.id,
+                            record_version: row.version,
+                            confirmed: false,
+                          })
+                        }
+                      >
+                        撤销确认
+                      </Button>
+                    </p>
+                  );
+                })}
               <div className="gw-buttons">
                 <Button onClick={() => set(r)}>编辑与复核</Button>
                 {c.state === "enabled" && (
@@ -1213,6 +1596,9 @@ function RuleSection({ projectId, data }: Props & { data: Data }) {
                       v{v.version} · {formatDate(v.created_at, true)}　
                       {v.content.task} · {v.content.trigger}　{v.content.check}
                       　{v.content.exception}
+                      <br />
+                      {v.content.source_title} · v{v.content.source_version}　
+                      {recapFields[v.content.source_field]}　{v.content.reason}
                     </p>
                   ))}
               </details>
@@ -1247,6 +1633,7 @@ export function Decisions({
 }
 
 export function DecisionNotices({ projectId }: Props) {
+  const mark = useSave(projectId, "check-status");
   const { data } = useDecisions(projectId);
   if (!data) return null;
   const pending = data.reviews.filter((r) => !r.linked || r.stale);
@@ -1282,6 +1669,25 @@ export function DecisionNotices({ projectId }: Props) {
                 匹配「{c.task} · {c.trigger}」。依据{" "}
                 <Link to={"/records/" + c.source_id}>{c.source_title}</Link>　
                 {c.reason}
+                <Button
+                  size="small"
+                  disabled={mark.isPending}
+                  onClick={() =>
+                    mark.mutate({
+                      rule_id: rule.id,
+                      rule_version: rule.version,
+                      record_id: hit.record_id,
+                      record_version: data.records.find(
+                        (r) => r.id === hit.record_id,
+                      )!.version,
+                      confirmed: true,
+                    })
+                  }
+                >
+                  {c.requirement === "plan"
+                    ? "本人确认已安排"
+                    : "本人确认已完成"}
+                </Button>
               </>
             }
           />

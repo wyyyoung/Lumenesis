@@ -5,6 +5,7 @@ import { History, ScanSearch } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, write, type RecordItem } from "./api";
 import { CardTitle, Failure } from "./components";
+import { SavedQuestions } from "./questions";
 
 type Fact = {
   kind: string;
@@ -297,6 +298,8 @@ export function ResearchState({ projectId }: { projectId: string }) {
         {data.goal || "可在课题中填写研究目标"}
         {data.criteria && " · " + data.criteria}
       </p>
+      <SavedQuestions key={projectId} projectId={projectId} />
+      <h3>自动整理的线索</h3>
       {data.questions.map((group) => {
         const clues = [...group.decisions, ...group.open, ...group.evidence];
         return (

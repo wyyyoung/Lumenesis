@@ -140,3 +140,60 @@ def test_authorized_workers_use_their_own_databases(trial, monkeypatch):
     with TestClient(build(root, ui), base_url=ORIGIN) as client:
         sample = action(client, enter(client, a), "switch")
         assert client.get(follow, headers=sample).json()["enabled"] is False
+
+
+def test_same_sample_project_isolates_questions_calculations_and_plans(trial, monkeypatch):
+    root, ui, a, b = trial
+    app = build(root, ui, allow_model=True)
+    from app import llm, worker
+
+    async def analysis(inputs):
+        row = inputs["records"][0]
+        return {"summary": "已核查", "findings": [{
+            "kind": "missing_evidence", "title": "缺少对照", "reason": "当前只有实测",
+            "limitations": "不能排除条件差异", "suggestion": "补充空白对照",
+            "evidence": [{"source_id": row["source_id"], "field": "results", "quote": row["results"]}]
+        }]}
+
+    monkeypatch.setattr(llm, "configuration", lambda: {"configured": True})
+    monkeypatch.setattr(worker, "analyze", analysis)
+    with TestClient(app, base_url=ORIGIN) as client:
+        first = action(client, enter(client, a), "switch")
+        client.cookies.clear()
+        second = action(client, enter(client, b), "switch")
+        pid = client.get(PROJECTS, headers=first).json()[0]["id"]
+        base = PROJECTS + "/" + pid
+        assert client.get(base, headers=first).json()["name"] == client.get(base, headers=second).json()["name"]
+
+        def post(path, **data):
+            response = client.post(path, headers=first, json={"request_id": str(uuid4()), **data})
+            assert response.is_success, response.text
+            return response.json()
+
+        draft = post("/api/v1/records", project_id=pid, title="新增测量", experiment_date="2026-07-10",
+                     results="原表实测已完成。", fields=[{"type": "table", "label": "质量记录",
+                        "columns": ["标本", "质量"], "value": [["A", "12"]]}])
+        row = post("/api/v1/records/" + draft["id"] + "/submit", expected_version=draft["version"])
+        mapping = post(base + "/calculations", record_id=row["id"], expected_version=row["version"],
+                       field_index=0, expected_mapping_version=0, mapping={"entity": "标本", "value": "质量", "unit": "mg"})
+        assert client.patch(base + "/tracking", headers=first,
+                            json={"enabled": True, "focus": "质量", "expected_version": 0}).is_success
+        url = "/api/v1/notifications?record_id=" + row["id"]
+        deadline = time.monotonic() + 5
+        notices = []
+        while not notices and time.monotonic() < deadline:
+            time.sleep(0.05)
+            notices = client.get(url, headers=first).json()
+        assert notices
+        source = notices[0]["id"]
+        saved = post(base + "/questions", notification_id=source, question="是否补充空白对照？")
+        linked = {"question": "是否补充空白对照？", "question_id": saved["id"], "question_version": 1}
+        plan = post(base + "/plans", **linked)
+        assert client.get(base + "/questions", headers=first).json()[0]["plans"][0]["id"] == plan["id"]
+        assert not client.get(base + "/questions", headers=second).json()
+        assert not client.get(base + "/decisions", headers=second).json()["history"]
+        assert client.get(base + "/questions/origin/" + source, headers=second).status_code == 409
+        assert client.post(base + "/plans", headers=second, json=dict(linked, request_id=str(uuid4()))).status_code == 409
+        trace = base + f"/calculations/{mapping['id']}/records/{row['id']}/versions/{row['version']}"
+        assert client.get(trace, headers=first).is_success
+        assert client.get(trace, headers=second).status_code == 404

@@ -7,8 +7,13 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
-RESEARCH = sys.argv[1:] == ["research"]
-DATABASE = PROJECT / ".runtime" / "research-34.db" if RESEARCH else HERE / "runtime" / "demo.db"
+SNAPSHOTS = {
+    "research": (PROJECT / "evaluation" / "34" / "research.db", "research-34.db", 5182),
+    "four": (HERE / "four-projects.db", "four-offline.db", 5197),
+    "full": (HERE / "gewulab-current-20270102.db", "full-offline.db", 5198),
+}
+RESEARCH = SNAPSHOTS.get(sys.argv[1]) if len(sys.argv) == 2 else None
+DATABASE = PROJECT / ".runtime" / RESEARCH[1] if RESEARCH else HERE / "runtime" / "demo.db"
 DIST = PROJECT / ".runtime" / "research-ui" if RESEARCH else PROJECT / "frontend" / "dist"
 
 LINK = """
@@ -54,7 +59,7 @@ if __name__ == "__main__":
         if not (DIST / "index.html").is_file():
             raise SystemExit("Run npm.cmd --prefix frontend run build -- --outDir ../.runtime/research-ui first.")
         if not DATABASE.exists():
-            with (PROJECT / "evaluation" / "34" / "research.db").open("rb") as source, DATABASE.open("xb") as target:
+            with RESEARCH[0].open("rb") as source, DATABASE.open("xb") as target:
                 shutil.copyfileobj(source, target)
     if not DATABASE.is_file() or DATABASE.resolve() != DATABASE or DATABASE.stat().st_nlink != 1:
         raise SystemExit(f"Expected an independent database at {DATABASE}.")
@@ -78,6 +83,6 @@ if __name__ == "__main__":
     elif RESEARCH or sys.argv[1:] == ["api"]:
         import uvicorn
 
-        uvicorn.run(demo_app(), host="127.0.0.1", port=5182 if RESEARCH else 5181)
+        uvicorn.run(demo_app(), host="127.0.0.1", port=RESEARCH[2] if RESEARCH else 5181)
     elif sys.argv[1:] != ["upgrade"]:
-        raise SystemExit("Usage: demo_server.py upgrade | api | worker | research")
+        raise SystemExit("Usage: demo_server.py upgrade | api | worker | research | four | full")

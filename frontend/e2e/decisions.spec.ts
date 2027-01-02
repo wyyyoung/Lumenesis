@@ -87,9 +87,77 @@ test("确认方案与启用的复盘检查方法可回查，停用后不再提�
   await page.goto("/projects/" + project.id);
   const reminder = page.getByText(/按你确认的经验.*保留同批对照/);
   await expect(reminder).toBeVisible();
+  await page.getByRole("button", { name: "本人确认已完成" }).click();
+  await expect(reminder).toHaveCount(0);
   await methods.click();
+  await page.getByRole("button", { name: "撤销确认" }).click();
+  await expect(page.getByRole("button", { name: "撤销确认" })).toHaveCount(0);
   await page.getByRole("button", { name: "停用", exact: true }).click();
   await expect(page.getByText(/已停用.*v2/)).toBeVisible();
   await page.getByRole("tab", { name: "课题概览" }).click();
   await expect(reminder).toHaveCount(0);
+});
+
+test("从长正文选择复盘原句，跳过下一步日程，刷新后仍能回查", async ({
+  page,
+  request,
+}) => {
+  async function post(path: string, data: object) {
+    const response = await request.post("/api/v1/" + path, {
+      data: { request_id: crypto.randomUUID(), ...data },
+    });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  }
+  const project = await post("projects", { name: "核对复盘来源" });
+  const sentence = "称量前先校准天平。";
+  const row = await post("records", {
+    project_id: project.id,
+    title: "称量复盘",
+    experiment_date: "2027-01-02",
+    next_steps: "周五开会",
+    body: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "设备检查。".repeat(100) + sentence },
+          ],
+        },
+      ],
+    },
+  });
+  await post("records/" + row.id + "/submit", {
+    expected_version: row.version,
+  });
+  await page.goto("/projects/" + project.id);
+  await page.getByRole("tab", { name: "方法与经验" }).click();
+  await page.getByRole("button", { name: "从复盘提炼" }).click();
+  const modal = page.getByRole("dialog", { name: "把复盘整理为检查方法" });
+  const choose = async (index: number, text: string) => {
+    await modal.locator(".ant-select-selector").nth(index).click();
+    await page
+      .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+      .filter({ hasText: text })
+      .click();
+  };
+  await choose(0, "称量复盘");
+  await choose(1, "正文与实验信息");
+  const original = modal.getByRole("textbox", { name: /在原文中选中/ });
+  await original.focus();
+  await original.press("Control+End");
+  for (const _char of sentence) await original.press("Shift+ArrowLeft");
+  await expect(
+    modal.getByRole("textbox", { name: /提炼和保存的原句/ }),
+  ).toHaveValue(sentence);
+  await modal.getByLabel("任务目的").fill("称量");
+  await modal.getByLabel("触发条件").fill("天平");
+  await modal.getByLabel("已经完成检查的标志").fill("校准");
+  await modal.getByRole("button", { name: "确认启用" }).click();
+  await expect(modal).toBeHidden();
+  await page.reload();
+  const rule = page.locator(".gw-version").filter({ hasText: "称量复盘" });
+  await expect(rule).toContainText(sentence);
+  await expect(rule).not.toContainText("周五开会");
 });

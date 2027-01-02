@@ -83,6 +83,32 @@ def mean(items):
     return sum(items) / len(items)
 
 
+def meets_threshold(result, threshold, direction):
+    """Compare the original fraction, including when a displayed value rounds to the limit."""
+    value = Fraction(result.get("exact") or str(result["value"]))
+    limit = Fraction(str(threshold))
+    return value >= limit if direction == "gte" else value <= limit
+
+
+def metric(operation, reading, baseline=None):
+    if operation == "mean":
+        return reading
+    if operation == "difference":
+        return reading - baseline
+    if not baseline:
+        raise ValueError("基线为零，无法计算比值")
+    return reading / baseline * (100 if operation == "retention" else 1)
+
+
+def metric_info(operation, input_unit):
+    formula = {"mean": "样本读数", "ratio": "读数 ÷ 基线", "retention": "读数 ÷ 基线 × 100",
+               "difference": "读数 − 基线"}[operation]
+    unit = {"retention": "%", "ratio": "无量纲"}.get(operation, input_unit)
+    if operation == "difference" and unit in {"%", "％"}:
+        unit = "百分点"
+    return formula, unit
+
+
 def compute(field, spec: Mapping):
     """Collapse technical repeats per entity before aggregating or pairing."""
     rows = [dict(zip(field["columns"], row)) for row in field.get("value", [])]
@@ -91,11 +117,7 @@ def compute(field, spec: Mapping):
     excluded = []
     samples = defaultdict(list)
     conflicts = defaultdict(list)
-    formula = {"mean": "样本读数", "ratio": "读数 ÷ 基线", "retention": "读数 ÷ 基线 × 100",
-               "difference": "读数 − 基线"}[spec.operation]
-    unit = {"retention": "%", "ratio": "无量纲"}.get(spec.operation, spec.unit)
-    if spec.operation == "difference" and unit in {"%", "％"}:
-        unit = "百分点"
+    formula, unit = metric_info(spec.operation, spec.unit)
 
     def reject(group, indices, reason, category="缺项待核对"):
         excluded.append(dict(group=group, rows=indices, reason=reason, category=category))
@@ -147,15 +169,11 @@ def compute(field, spec: Mapping):
             reject(group, indices, "缺少目标时点或同一样本的基线")
             continue
         raw = mean([item[2] for item in target])
-        value = raw
-        if bases:
-            baseline = mean(bases)
-            if not baseline and spec.operation != "difference":
-                reject(group, indices, "基线为零，无法计算比值", "不可比较")
-                continue
-            value = raw - baseline if spec.operation == "difference" else raw / baseline
-            if spec.operation == "retention":
-                value *= 100
+        try:
+            value = metric(spec.operation, raw, mean(bases) if bases else None)
+        except ValueError as exc:
+            reject(group, indices, str(exc), "不可比较")
+            continue
         samples[group].append(dict(entity=entity, key=data[0][4], rows=indices, value=value))
         # Compare an explicitly mapped reported value at its stated decimal precision.
         reported = target[0][5]
@@ -173,9 +191,9 @@ def compute(field, spec: Mapping):
         value = mean([item["value"] for item in items]) if items else None
         passed = None
         if value is not None and not problems and spec.threshold is not None:
-            threshold = Fraction(str(spec.threshold))
-            passed = value >= threshold if spec.direction == "gte" else value <= threshold
+            passed = meets_threshold({"value": value}, spec.threshold, spec.direction)
         return dict(group=group, unit=result_unit, n=len(items), formula=expression, direction=spec.direction,
+                    exact=str(value) if value is not None else None,
                     threshold=spec.threshold, passed=passed, value=float(value) if value is not None else None,
                     rows=sorted({i for item in items for i in item["rows"]}),
                     samples=[{**item, "value": float(item["value"])} for item in items],

@@ -6,8 +6,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from .calculations import record_calculations
+from .comparisons import comparisons
 from .decisions import decision_context
+from .questions import relevant_questions
 from .models import Revision
+from .schemas import record_text
 from .research_state import IDENTIFIER, TEXT_FIELDS, FactType, authorized, basis, describe, live_links
 from .services import view
 
@@ -86,12 +89,18 @@ def build_inputs(db, job, query=""):
                 records[rev.record_id] = rev.snapshot
     live = {k: r.version for k, r in rows.items() if r.version == versions[k]}
     links = [link for link in live_links(db, job.project_id, live) if link["confirmed_at"] <= frozen["at"]]
-    rank = candidates(records, job.record_id, links, query)
     context = decision_context(db, rows[job.record_id], as_of=frozen["at"])
+    context["questions"] = relevant_questions(db, rows[job.record_id], as_of=frozen["at"])[:5]
+    joint = comparisons(db, job, frozen, records, context)
+    rank = candidates(records, job.record_id, links, query)
+    anchors = {c["record_id"] for c in joint[:10] if not c["contribution"]}
+    rank.sort(key=lambda entry: (entry[0] != job.record_id, entry[0] not in anchors))
     deps = {item["id"] for group in context.values() for item in group if isinstance(item, dict) and "id" in item}
     deps.update(e["source_id"] for e in context["experiences"] if e.get("source_id"))
-    for plan in context["plans"]:
+    for plan in context["plans"] + context["questions"]:
         deps.update(plan.get("source_ids", []))
+        deps.update(plan.get("link_ids", []))
+        deps.update(plan.get("dependency_ids", []))
     budget = 48000
     picked, sent, computed, seen = [], [], [], set()
     needles = codes(query + " " + " ".join(records[job.record_id][f] for f in TEXT_FIELDS))
@@ -107,9 +116,15 @@ def build_inputs(db, job, query=""):
         picked.append({**record, "source_id": alias})
         fields = {f: record[f] for f in ("title", "version", "experiment_date")}
         entry = dict(fields, source_id=alias, current=k == job.record_id, selection=reason)
+        tables = [{"label": f["label"], "columns": f["columns"]} for f in record.get("fields", [])
+                  if f["type"] == "table" and f.get("value")]
+        if tables:
+            entry["tables"] = tables[:4]
         quota = min(budget, 14000 if entry["current"] else 6000)
         for field in ("results", "thoughts", "next_steps", "conditions", "plain_text"):
             content = record[field]
+            if field == "plain_text" and record.get("fields"):
+                content = record_text(record["body"], [f for f in record["fields"] if f["type"] != "table"])
             limit = quota if field == "plain_text" else min(quota, 2400 if entry["current"] else 1000)
             if len(content) > limit:
                 lines = content.splitlines()
@@ -129,11 +144,18 @@ def build_inputs(db, job, query=""):
                                      opposite=opposite[:5], direction=result["direction"],
                                      issues=result["issues"][:5], conflicts=result["conflicts"][:5]))
     selected = {r["id"]: r["source_id"] for r in picked}
+    # Only compact verified contributions cross the model boundary. All cells stay local.
+    for calc in joint:
+        anchor = job.record_id if job.record_id in calc["versions"] else calc["record_id"]
+        if anchor in selected:
+            computed.append(dict(calc, source_id=selected[anchor]))
     verified = []
+    link_ids = []
     for link in links:
         a, b = link["source"], link["target"]
         if a["record_id"] in selected and b["record_id"] in selected:
             deps.add(link["id"])
+            link_ids.append(link["id"])
             verified.append({"kind": link["kind"], "from": [selected[a["record_id"]], a["name"]],
                              "to": [selected[b["record_id"]], b["name"]]})
     trace = {"searched": [{"id": k, "title": records[k]["title"], "version": versions[k], "reason": reason}
@@ -141,7 +163,7 @@ def build_inputs(db, job, query=""):
              "selected": list(selected), "lookup": query}
     return {"basis": frozen, "project": frozen["project"], "records": picked, "model_records": sent,
             "available_records": len(records), "trace": trace, "calculations": computed, "links": verified,
-            "context": context, "dependencies": sorted(deps)}
+            "context": context, "dependencies": sorted(deps), "link_ids": link_ids}
 
 
 class Evidence(BaseModel):
@@ -151,6 +173,7 @@ class Evidence(BaseModel):
     quote: str = Field(min_length=1, max_length=800)
     role: Literal["支持", "反例", "待核实", "归属", "条件"] = "支持"
     calculation_id: str = ""
+    statement: str = Field(default="", max_length=500)
 
 
 class Fact(Evidence):
@@ -165,6 +188,8 @@ class Finding(BaseModel):
     limitations: str = Field(min_length=1, max_length=1800)
     suggestion: str = Field(min_length=1, max_length=1800)
     evidence: list[Evidence] = Field(min_length=1, max_length=12)
+    question_id: str = ""
+    question_version: int = 0
 
 
 class AnalysisResult(BaseModel):
@@ -199,15 +224,21 @@ def validate_findings(raw, inputs):
     sent = {row["source_id"]: row for row in inputs["model_records"]}
     calculations = {c["id"]: c for c in inputs.get("calculations", [])}
 
-    def check(ref):
+    def check(ref, missing=False):
         row = records.get(ref.source_id)
         if (not row or not ref.quote.strip() or ref.quote not in row[ref.field]
                 or ref.quote not in sent[ref.source_id].get(ref.field, "")):
             raise ValueError("引用不在本次核对的版本和范围内")
         if ref.calculation_id:
             calc = calculations.get(ref.calculation_id)
-            if not calc or calc["source_id"] != ref.source_id or calc["status"] != "ok":
+            if not calc or calc["source_id"] != ref.source_id or (calc["status"] != "ok" and not (missing and calc.get("joint"))):
                 raise ValueError("计算与引用记录不匹配或仍有缺项")
+            if calc.get("joint"):
+                if (ref.statement != calc["statement"] or calc["versions"].get(row["id"]) != row["version"]
+                        or not calc["versions"].items() <= inputs["basis"]["versions"].items()):
+                    raise ValueError("联合计算的对象、方向、展示值、单位或版本有误，请逐字复制 statement")
+        elif ref.statement:
+            raise ValueError("缺少计算编号")
 
     for fact in result.facts:
         check(fact)
@@ -216,16 +247,41 @@ def validate_findings(raw, inputs):
     supported = set()
     for finding in result.findings:
         sources, quotes = set(), []
+        joint = []
+        if finding.question_id or finding.question_version:
+            question = next((q for q in inputs["context"]["questions"]
+                             if q["id"] == finding.question_id and q["version"] == finding.question_version), None)
+            if not question:
+                raise ValueError("引用的研究问题不在本轮范围内")
+            quotes.extend([question["question"], *question["desired"], *(e["quote"] for e in question["evidence"])])
         for ref in finding.evidence:
-            check(ref)
+            check(ref, finding.kind == "missing_evidence")
             sources.add(ref.source_id)
             quotes.append(ref.quote)
             if ref.calculation_id:
                 calc = calculations[ref.calculation_id]
+                if calc.get("joint"):
+                    joint.append(calc)
+                    quotes.append(calc["statement"])
                 quotes.append(" ".join(str(calc[k]) for k in ("group", "value", "unit", "n", "threshold")))
-        if "R1" not in sources or (finding.kind == "decision_review" and len(sources) < 2):
+        if "R1" not in sources or (finding.kind == "decision_review" and len(sources) < 2
+                                   and not any(len(c["versions"]) > 1 for c in joint) and not finding.question_id):
             raise ValueError("提醒缺少当前记录或历史依据")
         narrative = "。".join([finding.title, finding.reason, finding.limitations, finding.suggestion])
+        if not finding.question_id and re.search(r"(?:此前|之前|先前|你|您).{0,5}已?保存.{0,5}问题", narrative):
+            raise ValueError("请引用本人保存的问题编号与版本")
+        if re.search(r"(?<!未)(?<!不能)(?<!不足以)(?<!不)(?:已|足以|可以|明确|完全|充分|直接)?(?:证实|证明|确定了|确认了)(?:了|其)?[^。；，]{0,25}(?:机理|机制|导致|引起|因果|原因)|唯一原因|必然导致|是由.+引起|(?:机理|机制|因果关系)(?:已|已经|被|得到|了|获得|充分|明确)*(?:证实|证明|确定|成立)", narrative):
+            raise ValueError("不能把关联写成已证实的因果机制")
+        if joint:
+            if not any(c["source_id"] == "R1" for c in joint):
+                raise ValueError("请同时引用当前提交参与的联合计算")
+            for calc in joint:
+                narrative = narrative.replace(calc["statement"], "")
+            if numbers(narrative) or re.search(r"百分点|[%％]|高于|低于|大于|小于|显著|增加了|下降了|上升了|降低了|优于|劣于|[−><=]", narrative):
+                raise ValueError("联合计算的方向和数值由程序显示，请勿在解释中另写数值或比较方向")
+        elif (finding.kind in ("comparability", "decision_review") and not finding.question_id
+              and any(c.get("joint") and c["source_id"] == "R1" for c in calculations.values())):
+            raise ValueError("涉及跨表比较时须引用本次计算编号和对应 statement")
         cited = " ".join(quotes)
         allowed = numbers(cited)
         if not numbers(narrative) <= allowed or not codes(narrative) <= codes(cited):

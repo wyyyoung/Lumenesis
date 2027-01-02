@@ -19,6 +19,7 @@ import {
 import { api, formatDate, params, write, type Project } from "./api";
 import { CardTitle, Failure } from "./components";
 import { DesignButton } from "./decisions";
+import { SaveQuestionButton } from "./questions";
 import { CalculationSource } from "./calculations";
 import "./research.css";
 
@@ -36,12 +37,33 @@ type Evidence = {
   field: string;
   quote: string;
   role?: string;
+  question?: {
+    id: string;
+    version: number;
+    question: string;
+    current_id: string;
+    current_version: number;
+    matched: string[];
+    covered: string[];
+    missing: string[];
+    evidence: { record_id: string; version: number; quote: string }[];
+  };
   calculation?: {
     id: string;
     mapping_id: string;
     record_id: string;
     version: number;
     formula: string;
+    statement?: string;
+    fixed?: string[];
+    varying?: string[];
+    opposite?: { key: string; value: number }[];
+    joint?: boolean;
+    alternative_control?: string;
+    original_control?: string;
+    contribution?: string[];
+    versions?: Record<string, number>;
+    issues?: string[];
     n: number;
     value: number;
     unit: string;
@@ -264,7 +286,7 @@ export function NotificationPanel({
   compact?: boolean;
 }) {
   const client = useQueryClient();
-  const [selected, setSelected] = useState<Reminder>();
+  const [selectedId, setSelected] = useState<string>();
   const [handled, setHandled] = useState(false);
   const result = useQuery({
     queryKey: ["research", "notifications", projectId, recordId, handled],
@@ -285,8 +307,10 @@ export function NotificationPanel({
     onSuccess: () => client.invalidateQueries({ queryKey: ["research"] }),
     onError: (error) => message.error(error.message),
   });
+  const selected = result.data?.find((item) => item.id === selectedId);
+  const question = selected?.evidence[0]?.question;
   const show = (item: Reminder) => {
-    setSelected(item);
+    setSelected(item.id);
     if (item.status === "unread")
       action.mutate({ id: item.id, action: "read" });
   };
@@ -414,10 +438,21 @@ export function NotificationPanel({
           selected && (
             <>
               {selected.validity === "valid" && (
-                <DesignButton
-                  projectId={selected.project_id}
-                  notificationId={selected.id}
-                />
+                <>
+                  <SaveQuestionButton
+                    projectId={selected.project_id}
+                    notificationId={selected.id}
+                  />
+                  <DesignButton
+                    projectId={selected.project_id}
+                    notificationId={selected.id}
+                    questionId={question?.id}
+                    questionVersion={question?.version}
+                    questionText={question?.question || selected.suggestion}
+                    originalId={question?.current_id}
+                    originalVersion={question?.current_version}
+                  />
+                </>
               )}
               <Link
                 to={"/projects/" + selected.project_id}
@@ -443,6 +478,30 @@ export function NotificationPanel({
                 showIcon
                 message="依据已有更新，请核对当前记录后再使用这条建议。"
               />
+            )}
+            {question && (
+              <section>
+                <h3>你此前保存的问题 · v{question.version}</h3>
+                <p>{question.question}</p>
+                <p>
+                  本次任务涉及 {question.matched.join("、")}。
+                  {question.covered.length
+                    ? "已安排 " + question.covered.join("、")
+                    : "尚未明确安排待补测量"}
+                  。
+                </p>
+                {!!question.missing.length && (
+                  <p>还缺 {question.missing.join("、")}</p>
+                )}
+                {question.evidence.map((e, i) => (
+                  <blockquote key={i}>
+                    <Link to={"/records/" + e.record_id}>
+                      问题依据 · v{e.version}
+                    </Link>
+                    　{e.quote}
+                  </blockquote>
+                ))}
+              </section>
             )}
             <section>
               <h3>为什么值得关注</h3>
@@ -470,10 +529,61 @@ export function NotificationPanel({
                 {source.calculation && (
                   <section>
                     <p>
-                      {source.calculation.group} · {source.calculation.formula}{" "}
-                      · {source.calculation.value} {source.calculation.unit} ·
-                      n={source.calculation.n}
+                      {source.calculation.statement ||
+                        source.calculation.group +
+                          " · " +
+                          source.calculation.value +
+                          " " +
+                          source.calculation.unit +
+                          " · n=" +
+                          source.calculation.n}
+                      {" · "}
+                      {source.calculation.formula}
                     </p>
+                    {source.calculation.joint && (
+                      <>
+                        <p>
+                          {source.calculation.contribution?.length
+                            ? "本次提交提供 " +
+                              source.calculation.contribution.join("、")
+                            : "历史比较"}
+                          。共引用{" "}
+                          {
+                            Object.keys(source.calculation.versions || {})
+                              .length
+                          }{" "}
+                          份记录。
+                        </p>
+                        {!!source.calculation.alternative_control && (
+                          <p>
+                            原对照为「{source.calculation.original_control}
+                            」。本次另用「
+                            {source.calculation.alternative_control}
+                            」做探索性比较，保留原判断标准。
+                          </p>
+                        )}
+                        {!!source.calculation.fixed?.length && (
+                          <p>已对齐　{source.calculation.fixed.join("、")}</p>
+                        )}
+                        {!!source.calculation.varying?.length && (
+                          <p>
+                            仍有差异或待核对　
+                            {source.calculation.varying.join("、")}
+                          </p>
+                        )}
+                        {!!source.calculation.opposite?.length && (
+                          <p>
+                            反向样本{" "}
+                            {source.calculation.opposite
+                              .map((o) => o.key)
+                              .join("、")}
+                          </p>
+                        )}
+                        {source.calculation.issues?.map((issue) => (
+                          <p key={issue}>{issue}</p>
+                        ))}
+                      </>
+                    )}
                     <CalculationSource
                       projectId={selected.project_id}
                       result={source.calculation}

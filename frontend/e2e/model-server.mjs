@@ -11,36 +11,75 @@ http
     const body = JSON.parse(Buffer.concat(parts).toString());
     const last = body.messages.at(-1).content;
     if (body.stream === false && body.response_format?.type === "json_object") {
-      const inputs = JSON.parse(last);
+      const inputs = JSON.parse(body.messages[1].content);
       const current = inputs.records[0];
       const historical = inputs.records.find(
         (record) => record.source_id !== current.source_id && record.thoughts,
       );
-      const findings =
-        historical && current.results.includes("43%")
+      const question = inputs.context?.questions?.[0];
+      const calculation = inputs.calculations?.find(
+        (c) =>
+          c.joint && c.control && c.status === "ok" && c.source_id === "R1",
+      );
+      const findings = question
+        ? [
+            {
+              kind: "missing_evidence",
+              title: "新计划仍缺待补测量",
+              question_id: question.id,
+              question_version: question.version,
+              reason: "本轮计划与保存的问题有关。",
+              limitations: "仍缺关键的对照。",
+              suggestion: "请核对未安排的测量。",
+              evidence: [
+                { source_id: "R1", field: "title", quote: current.title },
+              ],
+            },
+          ]
+        : calculation
           ? [
               {
-                kind: "decision_review",
-                title: "换配方前，先复核处理时间",
-                reason:
-                  "当前第二杯表现下降，历史缩短处理时间的决定值得重新核查。",
-                limitations: "现有资料不足以直接认定材料配方失效。",
-                suggestion: "先对照前一轮处理时长，再安排控制条件一致的复验。",
+                kind: "comparability",
+                title: "同源比较需要核对反例",
+                reason: "按来源配对可以减少批次差异。",
+                limitations: "其他条件未必一致。",
+                suggestion: "复查反向样本和处理条件。",
                 evidence: [
                   {
-                    source_id: current.source_id,
-                    field: "results",
-                    quote: current.results,
-                  },
-                  {
-                    source_id: historical.source_id,
-                    field: "thoughts",
-                    quote: historical.thoughts,
+                    source_id: "R1",
+                    field: "title",
+                    quote: current.title,
+                    calculation_id: calculation.id,
+                    statement: calculation.statement,
                   },
                 ],
               },
             ]
-          : [];
+          : historical && current.results.includes("43%")
+            ? [
+                {
+                  kind: "decision_review",
+                  title: "换配方前，先复核处理时间",
+                  reason:
+                    "当前第二杯表现下降，历史缩短处理时间的决定值得重新核查。",
+                  limitations: "现有资料不足以直接认定材料配方失效。",
+                  suggestion:
+                    "先对照前一轮处理时长，再安排控制条件一致的复验。",
+                  evidence: [
+                    {
+                      source_id: current.source_id,
+                      field: "results",
+                      quote: current.results,
+                    },
+                    {
+                      source_id: historical.source_id,
+                      field: "thoughts",
+                      quote: historical.thoughts,
+                    },
+                  ],
+                },
+              ]
+            : [];
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(
         JSON.stringify({
