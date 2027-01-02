@@ -1,4 +1,5 @@
 import os
+from contextvars import ContextVar
 from pathlib import Path
 
 from sqlalchemy import create_engine, event
@@ -22,7 +23,12 @@ class Base(DeclarativeBase):
     pass
 
 
-SessionLocal = sessionmaker(engine, expire_on_commit=False)
+current_engine = ContextVar("current_engine", default=engine)
+_sessions = sessionmaker(expire_on_commit=False)
+
+
+def SessionLocal():
+    return _sessions(bind=current_engine.get())
 
 
 def session():
