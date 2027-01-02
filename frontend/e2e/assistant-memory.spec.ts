@@ -45,11 +45,10 @@ test("刷新与返回助手恢复对话，继续提问带上历史，生成中�
   await expect(page.locator(".chat-message.user")).toContainText(
     "刷新前已保存的消息",
   );
+  await page.getByRole("button", { name: "历史对话", exact: true }).click();
   await page
-    .getByRole("button", {
-      name: "继续对话：本次实验代号 MEMORY-42，请记住。",
-      exact: true,
-    })
+    .getByRole("dialog", { name: "历史对话" })
+    .getByRole("button", { name: /本次实验代号 MEMORY-42，请记住。/ })
     .click();
   await expect(page).toHaveURL(original);
   await expect(page.locator(".chat-message")).toHaveCount(4);

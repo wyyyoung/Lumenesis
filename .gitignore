@@ -11,6 +11,7 @@ backend/data/
 *.db
 !evaluation/34/research.db
 !demo/four-projects.db
+!demo/gewulab-current-20270102.db
 *.db-wal
 *.db-shm
 *.db-journal

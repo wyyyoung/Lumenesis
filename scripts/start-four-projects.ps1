@@ -1,9 +1,10 @@
-param([switch]$OpenBrowser)
+param([switch]$OpenBrowser, [switch]$FullSnapshot)
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$taskSeed = Join-Path $taskRoot 'demo/four-projects.db'
+$taskName = if ($FullSnapshot) { 'gewulab-current-20270102.db' } else { 'four-projects.db' }
+$taskSeed = Join-Path $taskRoot "demo/$taskName"
 $taskRuntime = Join-Path $taskRoot '.runtime'
-$taskDatabase = Join-Path $taskRuntime 'four-projects.db'
+$taskDatabase = Join-Path $taskRuntime $taskName
 
 if (-not (Test-Path -LiteralPath $taskSeed)) {
     throw 'Four-project demo snapshot is missing.'

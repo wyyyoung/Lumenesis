@@ -479,6 +479,39 @@ function ChatWorkspace({ conversation }: { conversation?: Conversation }) {
       </header>
       <div className="assistant-columns">
         <section className="chat-column">
+          <section className="chat-history-strip" aria-label="已保存的对话">
+            <div className="chat-history-label">
+              <History size={14} />
+              <span>对话记录</span>
+              <small>本机保存</small>
+            </div>
+            <div className="chat-history-items">
+              {history.data?.slice(0, 4).map((item) => (
+                <button
+                  key={item.id}
+                  className={item.id === conversation?.id ? "active" : ""}
+                  aria-label={"继续对话：" + item.title}
+                  aria-current={
+                    item.id === conversation?.id ? "page" : undefined
+                  }
+                  disabled={busy}
+                  onClick={() => navigate("/assistant/" + item.id)}
+                >
+                  {item.title}
+                </button>
+              ))}
+              {history.data?.length === 0 && (
+                <span className="chat-history-empty">你的对话会保存在这里</span>
+              )}
+            </div>
+            <button
+              className="chat-history-all"
+              onClick={() => setHistoryOpen(true)}
+            >
+              全部
+              <ChevronRight size={12} />
+            </button>
+          </section>
           <div
             className="chat-scroll"
             ref={scrollArea}

@@ -66,7 +66,9 @@ Set-Location backend
 
 ### 四课题本地演示库
 
-独立演示库现有四个课题，新课题名为“橙汁冷藏与还原型维 C”，包含 J01–J25 正式记录与 J26 草稿。快照保存在 `demo/four-projects.db`。关闭当前占用 8000、5174 端口的服务后，可运行 `./scripts/start-four-projects.ps1 -OpenBrowser` 使用独立副本。首次启动会复制到 `.runtime/four-projects.db`；后续重启沿用运行副本，页面操作不会修改仓库快照或个人主库。需要停止时运行 `./scripts/stop.ps1`。数据分段和后续录制顺序见[三瓶橙汁 v10 分段输入](demo/three-bottles-v10/README.md)。
+独立演示库现有四个课题，新课题名为“橙汁冷藏与还原型维 C”，包含 J01–J25 正式记录与 J26 草稿。快照保存在 `demo/four-projects.db`。关闭当前占用 8000、5174 端口的服务后，可运行 `./scripts/start-four-projects.ps1 -OpenBrowser` 使用独立副本。首次启动会复制到 `.runtime/four-projects.db`，后续重启沿用运行副本，页面操作不会修改仓库快照或个人主库。需要停止时运行 `./scripts/stop.ps1`。数据分段和后续录制顺序见[三瓶橙汁 v10 分段输入](demo/three-bottles-v10/README.md)。
+
+需要完整还原 `fc48d5d` 的工作现场时，运行 `./scripts/start-four-projects.ps1 -FullSnapshot -OpenBrowser`。原分支的 `backend/data/gewulab.db` 原样保存在 `demo/gewulab-current-20270102.db`，包含 43 条记录、对话、分析和跟进设置。此选项使用同名的独立运行副本，和 41 条记录的演示库分开。请在本机核对跟进授权后再接入真实模型，勿把完整工作现场用作公开试用模板。
 
 以下 34 题评测仍使用独立的三课题冻结库，四课题演示不会改变其输入和报告。
 
