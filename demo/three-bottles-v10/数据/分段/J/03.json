@@ -1,0 +1,56 @@
+[
+  {
+    "project": "J",
+    "phase": "03",
+    "source_key": "J28",
+    "author": "我",
+    "synthetic": true,
+    "links": [],
+    "content": {
+      "kind": "experiment",
+      "title": "橙汁运输模拟实验",
+      "experiment_date": "2026-12-16",
+      "body": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "想看看运输过程中的翻动，会不会加快橙汁中维 C 的损失。这次静置和翻转都用同款运输大瓶。我沿用原来的到样表，先填了起始和第七天。"
+              }
+            ]
+          }
+        ]
+      },
+      "conditions": "",
+      "results": "",
+      "thoughts": "",
+      "next_steps": "",
+      "fields": [
+        {
+          "type": "table",
+          "label": "运输瓶留样安排（初稿）",
+          "columns": [
+            "条件",
+            "起始",
+            "第七天"
+          ],
+          "value": [
+            [
+              "静置",
+              "测还原型维 C",
+              "测还原型维 C"
+            ],
+            [
+              "每天翻转两次",
+              "测还原型维 C",
+              "测还原型维 C"
+            ]
+          ]
+        }
+      ]
+    }
+  }
+]

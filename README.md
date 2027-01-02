@@ -64,6 +64,12 @@ Set-Location backend
 
 ## 独立科研案例库与 34 题评测
 
+### 四课题本地演示库
+
+独立演示库现有四个课题，新课题名为“橙汁冷藏与还原型维 C”，包含 J01–J25 正式记录与 J26 草稿。快照保存在 `demo/four-projects.db`。关闭当前占用 8000、5174 端口的服务后，可运行 `./scripts/start-four-projects.ps1 -OpenBrowser` 使用独立副本。首次启动会复制到 `.runtime/four-projects.db`；后续重启沿用运行副本，页面操作不会修改仓库快照或个人主库。需要停止时运行 `./scripts/stop.ps1`。数据分段和后续录制顺序见[三瓶橙汁 v10 分段输入](demo/three-bottles-v10/README.md)。
+
+以下 34 题评测仍使用独立的三课题冻结库，四课题演示不会改变其输入和报告。
+
 按[科研案例整合与使用说明](格物_科研案例整合与使用说明.md)查看橙汁、根际土壤碳和全氟羧酸三个课题。在仓库根目录安装好依赖后，运行以下命令。
 
 ```powershell
@@ -71,7 +77,7 @@ npm.cmd --prefix frontend run build -- --outDir ../.runtime/research-ui
 ./.venv/Scripts/python.exe -B -X utf8 demo/demo_server.py research
 ```
 
-打开[案例库](http://127.0.0.1:5182/projects)或[样品与数据](http://127.0.0.1:5182/data)。首次启动从 `evaluation/34/research.db` 复制到 `.runtime/research-34.db`，后续使用已有副本。此入口禁用外部模型。按 Ctrl+C 停止。可离线查阅[评测资料与判分结果](evaluation/34/)。
+打开[案例库](http://127.0.0.1:5182/projects)或[样品与数据](http://127.0.0.1:5182/data)。首次启动从 `evaluation/34/research.db` 复制到 `.runtime/research-34.db`，后续使用已有副本。此入口禁用外部模型。按 Ctrl+C 停止。可离线查阅[评测资料与判分结果](evaluation/34/)。运行 `./.venv/Scripts/python.exe scripts/evaluate_34.py --dry-run` 可核对两组评测输入范围；运行 `./.venv/Scripts/python.exe scripts/score_34.py` 可从已保存的模型输出重建判分文件。评测报告中的数字是离线试评结果，并非产品运行指标。
 
 ## 使用
 

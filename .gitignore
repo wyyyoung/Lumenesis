@@ -10,6 +10,7 @@ backend/data/
 !.env.example
 *.db
 !evaluation/34/research.db
+!demo/four-projects.db
 *.db-wal
 *.db-shm
 *.db-journal
