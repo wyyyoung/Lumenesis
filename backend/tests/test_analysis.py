@@ -126,7 +126,7 @@ def test_invalid_model_output_never_publishes(client, monkeypatch):
     monkeypatch.setattr(worker, 'SessionLocal', factory)
     _, _, _, current = prepare(api)
     submit(api, current)
-    async def invalid(inputs):
+    async def invalid(inputs, previous=None, issues=""):
         raw = finding(inputs)
         raw['findings'][0]['evidence'][0]['source_id'] = 'R99'
         return raw
@@ -135,6 +135,53 @@ def test_invalid_model_output_never_publishes(client, monkeypatch):
     asyncio.run(worker.process_job(claimed))
     assert api.get('/api/v1/notifications').json() == []
     assert next(row for row in api.get('/api/v1/analysis/jobs').json() if row['id'] == claimed['id'])['status'] == 'queued'
+
+
+def test_invalid_model_output_gets_one_grounded_repair(client, monkeypatch):
+    api, factory = client
+    monkeypatch.setattr(worker, 'SessionLocal', factory)
+    _, _, _, current = prepare(api)
+    submit(api, current)
+    calls = []
+
+    async def repair(inputs, previous=None, issues=""):
+        calls.append((previous, issues))
+        raw = finding(inputs)
+        if previous is None:
+            raw['findings'][0]['evidence'][0]['quote'] = ''
+        return raw
+
+    monkeypatch.setattr(worker, 'analyze', repair)
+    claimed = worker.claim()
+    asyncio.run(worker.process_job(claimed))
+    assert len(calls) == 2
+    assert calls[1][0]['findings'][0]['evidence'][0]['quote'] == ''
+    assert 'findings.0.evidence.0.quote' in calls[1][1]
+    assert next(row for row in api.get('/api/v1/analysis/jobs').json() if row['id'] == claimed['id'])['status'] == 'succeeded'
+    assert len(api.get('/api/v1/notifications').json()) == 1
+
+
+def test_title_only_record_gets_missing_evidence_reply(client, monkeypatch):
+    api, factory = client
+    monkeypatch.setattr(worker, 'SessionLocal', factory)
+    project, _, tracking, _ = prepare(api)
+    current = api.post('/api/v1/records', json=payload(
+        project_id=project['id'], title='今天测试了不同浓度样品',
+        body={"type": "doc", "content": [{"type": "paragraph", "content": [
+            {"type": "text", "text": "今天测试了不同浓度样品"}]}]})).json()
+    submit(api, current)
+
+    async def unexpected(*args, **kwargs):
+        raise AssertionError('title-only records must not be sent to the model')
+
+    monkeypatch.setattr(worker, 'analyze', unexpected)
+    claimed = worker.claim()
+    asyncio.run(worker.process_job(claimed))
+    job = next(row for row in api.get('/api/v1/analysis/jobs').json() if row['id'] == claimed['id'])
+    assert job['status'] == 'succeeded'
+    assert job['result']['findings'][0]['kind'] == 'missing_evidence'
+    assert job['result']['findings'][0]['evidence'][0]['quote'] == current['title']
+    assert len(api.get('/api/v1/notifications').json()) == 1
 
 
 def test_multiple_submissions_keep_queue_and_refresh_inflight_scope(client, monkeypatch):

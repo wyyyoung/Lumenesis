@@ -107,9 +107,9 @@ export function Layout() {
   const sidebar = (
     <>
       <div className="brand-row">
-        <NavLink to="/" className="brand" aria-label="格物 Lumenesis">
+        <NavLink to="/" className="brand" aria-label="溯光·格物">
           <LumenMark />
-          <strong>Lumenesis</strong>
+          <strong>溯光·格物</strong>
         </NavLink>
         <button
           className="side-toggle"
