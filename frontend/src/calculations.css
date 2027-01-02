@@ -1,0 +1,125 @@
+.calc-panel {
+  margin: 18px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.calc-panel .card-title {
+  margin-bottom: 14px;
+}
+.calc-panel label {
+  display: grid;
+  color: var(--ink);
+  min-width: 0;
+  gap: 5px;
+}
+.calc-panel input,
+.calc-panel select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 0 8px;
+  border-radius: 8px;
+  font: inherit;
+  background: var(--paper);
+  text-overflow: ellipsis;
+}
+.calc-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 12px 0;
+}
+.calc-head a {
+  color: var(--primary);
+  margin-right: auto;
+}
+.calc-panel p,
+.calc-results p {
+  line-height: 1.6;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.calc-fields,
+.calc-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 12px 0;
+}
+.calc-scroll {
+  overflow: auto;
+  max-height: 220px;
+  margin: 8px 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.calc-scroll table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ink);
+  width: 100%;
+}
+.calc-scroll :is(td, th) {
+  padding: 6px 10px;
+  text-align: left;
+}
+.calc-scroll th {
+  background: #eff3ff;
+  font-weight: 500;
+}
+.calc-results {
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+}
+.calc-results article {
+  padding: 14px;
+  min-width: 0;
+  color: var(--muted);
+  background: #f7f9ff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.calc-results h4 {
+  font-size: 14px;
+  color: var(--ink);
+  margin: 0 0 6px;
+}
+.calc-panel summary,
+.calc-results summary {
+  color: var(--primary);
+  cursor: pointer;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.calc-score {
+  color: var(--ink);
+  font:
+    600 23px/1.45 "Segoe UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.calc-caution,
+.calc-head [role="alert"] {
+  color: #994610;
+}
+.calc-pass {
+  color: #007762;
+}
+@media (max-width: 600px) {
+  .calc-panel {
+    padding: 14px;
+  }
+  .calc-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 13px;
+  }
+}

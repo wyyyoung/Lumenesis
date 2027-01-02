@@ -6,8 +6,7 @@ from collections import Counter
 from io import BytesIO
 from math import log
 from pathlib import Path
-from urllib.parse import quote
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Response, UploadFile
@@ -129,7 +128,8 @@ def paper_for_project(db, project_id, paper_id):
 def original(project_id: str, paper_id: str, db: Session = Depends(session)):
     row = paper_for_project(db, project_id, paper_id)
     source_url = (row.details or {}).get("source_url", "")
-    if not row.filename.lower().endswith(".pdf") and urlparse(source_url).scheme in {"http", "https"} and urlparse(source_url).hostname:
+    parsed = urlparse(source_url)
+    if not row.filename.lower().endswith(".pdf") and parsed.scheme in {"http", "https"} and parsed.hostname:
         return RedirectResponse(source_url, status_code=302, headers={"Cache-Control": "no-store"})
     media = "application/pdf" if row.filename.lower().endswith(".pdf") else "text/plain"
     return Response(row.content, media_type=media, headers={"Content-Disposition": "inline; filename*=UTF-8''" + quote(row.filename),

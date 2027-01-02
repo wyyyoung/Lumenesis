@@ -1,20 +1,20 @@
 .thought-graph {
   --tg-paper: #c7b2ff;
-  --tg-time: #4af3ff;
-  --tg-focus: #ff5fba;
+  --tg-time: #73f1ff;
+  --tg-focus: #ff8bad;
   display: grid;
   grid-template-rows: 60px 34px minmax(0, 1fr) auto 52px;
   grid-template-columns: minmax(0, 1fr);
   position: relative;
-  height: 490px;
+  height: 538px;
   overflow: hidden;
   isolation: isolate;
   color: #e5eaff;
   background:
-    radial-gradient(ellipse at 88% 18%, #6c44d249, transparent 52%),
-    radial-gradient(ellipse at 14% 84%, #1557a951, transparent 54%),
-    radial-gradient(ellipse at 52% 45%, #29296f, transparent 65%),
-    linear-gradient(160deg, #080f2c, #191447);
+    radial-gradient(ellipse at 80% 20%, #5240b541, transparent 54%),
+    radial-gradient(ellipse at 10% 80%, #025b9954, transparent 57%),
+    radial-gradient(ellipse at 50% 50%, #242e64, transparent 62%),
+    linear-gradient(157deg, #050c23, #0b0d29 80%);
   box-shadow:
     inset 0 0 0 1px #a1c1ff38,
     inset 0 1px 0 #abd7ff24,
@@ -65,7 +65,10 @@
 .tg-sky {
   z-index: -1;
   fill: #bedbff;
-  opacity: 0.65;
+  opacity: 0.85;
+}
+.thought-graph:not(.tg-focused) .tg-grid {
+  display: none;
 }
 .tg-grid {
   position: absolute;
@@ -207,57 +210,38 @@
   text-underline-offset: 4px;
 }
 .tg-directed .tg-edges .tg-match {
-  opacity: 0.32;
+  opacity: 0.6;
   stroke-dasharray: 3 5;
 }
-.tg-edges .tg-predecessor {
+.tg-directed .tg-legend .tg-evidence {
   color: var(--tg-time);
-  stroke-width: 1.9;
 }
-.tg-directed .tg-record[data-muted] .tg-number {
-  color: #c6cbe5;
-  border-color: #98a6d2;
-  box-shadow: none;
+.tg-directed .tg-legend .tg-evidence::before {
+  width: 16px;
+  height: 9px;
+  border-radius: 0;
+  clip-path: polygon(0 40%, 63% 40%, 63% 0, 100% 50%, 63% 100%, 63% 60%, 0 60%);
 }
-.tg-directed .tg-record.tg-linked::before {
-  border: none;
+.tg-record[data-muted] .tg-number {
+  filter: saturate(0.35) brightness(0.82);
 }
 .tg-number {
-  position: absolute;
-  inset: 4px;
   display: grid;
   place-items: center;
   font:
-    600 12px/1 "Segoe UI",
+    650 clamp(11px, calc(var(--radius) * 0.76), 20px)/1 "Segoe UI",
     sans-serif;
   font-variant-numeric: tabular-nums;
-  color: #efffff;
-  border: 1px solid #65e8ff;
-  background: #0a3758;
-  box-shadow:
-    0 0 9px #32ceff63,
-    inset 0 0 9px #32ceff40;
-  border-radius: 50%;
-}
-.tg-directed .tg-record[aria-pressed="true"] .tg-number {
-  inset: 2px;
-  color: #fff;
-  border-color: #ffd1ef;
-  background: #b61977;
-  box-shadow: 0 0 16px #ff49b4;
-}
-.tg-small .tg-number {
-  inset: 6px;
-  font-size: 11px;
-}
-.tg-directed.tg-small .tg-record[aria-pressed="true"] .tg-number {
-  inset: 4px;
+  color: white;
+  text-shadow:
+    0 1px 3px #010927,
+    0 0 4px #0b113e;
 }
 .tg-hover {
   display: none;
   position: absolute;
   z-index: 2;
-  bottom: 35px;
+  bottom: calc(23px + var(--radius));
   font-size: 13px;
   width: 220px;
   padding: 7px 10px;
@@ -267,10 +251,7 @@
   color: white;
   pointer-events: none;
 }
-.tg-directed .tg-record:is(:hover, :focus-visible) {
-  z-index: 3;
-}
-.tg-record:is(:hover, :focus-visible) .tg-hover {
+.tg-dot:is(:hover, :focus-visible) .tg-hover {
   display: block;
 }
 .tg-stage {
@@ -286,7 +267,7 @@
   color: var(--tg-time);
 }
 .tg-project {
-  color: #b1c9ff;
+  color: #ffcf78;
 }
 .tg-paper {
   color: var(--tg-paper);
@@ -299,6 +280,18 @@
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
+}
+.tg-edges path.tg-orbit {
+  stroke-width: 1;
+  opacity: 0.3;
+}
+.tg-edges path.tg-orbit.tg-paper {
+  opacity: 0.48;
+}
+.tg-edges path.tg-predecessor {
+  color: var(--tg-time);
+  stroke-width: 1.8;
+  filter: drop-shadow(0 0 3px #2bdfff87);
 }
 .tg-edges .tg-evidence {
   opacity: 0.64;
@@ -343,92 +336,157 @@
   border: none;
   background: none;
 }
-.tg-dot::before {
-  content: "";
+.tg-dot i,
+.tg-number {
   position: absolute;
-  inset: 0;
+  inset: calc(16px - var(--radius));
   border-radius: 50%;
-}
-.tg-dot i {
-  position: absolute;
-  inset: 12px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 36%, white 22%, currentColor 85%);
+  background:
+    radial-gradient(circle at var(--light) 24%, #fff9, transparent 22%),
+    radial-gradient(
+      circle at var(--light) 31%,
+      #c0adff 7%,
+      #845ecf 36%,
+      #302258 64%,
+      #110e35 74%,
+      #8161d1 90%
+    );
   box-shadow:
-    0 0 4px 1px currentColor,
-    0 0 14px 2px currentColor;
+    inset 1px 1px 2px #f4f7ffac,
+    0 0 12px #a479ff78;
 }
-.tg-dot.tg-project i,
-.tg-dot[aria-pressed="true"] i {
-  inset: 10px;
+.tg-record i,
+.tg-number {
+  background:
+    radial-gradient(circle at var(--light) 24%, #fff9, transparent 20%),
+    radial-gradient(
+      circle at var(--light) 30%,
+      transparent 22%,
+      #04285a50 43%,
+      #010c30ed 70%,
+      #1faacc 85%
+    ),
+    repeating-linear-gradient(
+      -12deg,
+      #ffffff2e 0 1px,
+      #04337323 2px 3px,
+      transparent 4px 7px
+    ),
+    linear-gradient(155deg, #c3ffff 3%, #19c4d9 33%, #1376b7 60%, #002d87);
   box-shadow:
-    0 0 5px 1px currentColor,
-    0 0 17px 4px currentColor;
+    inset 1px 1px 2px #e9ffffe0,
+    inset -1px -1px 3px #18ceff8c,
+    0 0 14px #03b8ff61;
 }
 .tg-dot[aria-pressed="true"] {
   color: var(--tg-focus);
 }
-.tg-dot[aria-pressed="true"] i {
-  inset: 8px;
+.tg-dot[aria-pressed="true"] :is(i, .tg-number) {
+  background:
+    radial-gradient(circle at var(--light) 24%, #fff8, transparent 20%),
+    radial-gradient(
+      circle at var(--light) 29%,
+      transparent 22%,
+      #8c174840 48%,
+      #370c43e8 70%,
+      #ff4e9b 85%
+    ),
+    repeating-linear-gradient(
+      -16deg,
+      #ffffff2b 0 2px,
+      #ab183e30 3px 4px,
+      transparent 5px 9px
+    ),
+    linear-gradient(155deg, #fff1be, #ff856a 33%, #ea3f83 58%, #7d1a77);
   box-shadow:
-    0 0 8px 2px currentColor,
-    0 0 24px 7px #ff348bab;
+    inset 1px 1px 2px #fff9e8,
+    inset -1px -1px 3px #ff78c7,
+    0 0 26px #ff538694;
 }
-.tg-dot[aria-pressed="true"] b {
-  color: #ffadda;
+/* The far half of the ring sits behind the globe, the near half crosses its face. */
+.tg-dot[aria-pressed="true"]::before,
+.tg-dot[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: calc(16px - var(--radius) * 0.52) calc(16px - var(--radius) * 1.68);
+  transform: rotate(-19deg);
+  border-radius: 50%;
+  border: max(1px, calc(var(--radius) * 0.09)) solid #ffd0a6;
+  box-shadow:
+    0 0 0 1px #f1789f,
+    0 0 0 3px #ffabbd61,
+    0 0 9px #ff7a8c91;
+  pointer-events: none;
 }
-.tg-dot[aria-pressed="true"] .tg-label {
+.tg-dot[aria-pressed="true"]::after {
+  clip-path: inset(50% -10px -10px);
+}
+.tg-project i {
   background: radial-gradient(
-    ellipse 70% 100% at center,
-    #171740 12%,
-    #171740c9 62%,
-    transparent
+    circle at 40% 38%,
+    #fffde0 3%,
+    #ffeb82 24%,
+    #ffad37 55%,
+    #ff6e1c 74%,
+    #f7440d
   );
+  box-shadow:
+    inset 0 0 4px 2px #fff7ad,
+    0 0 5px 2px #ffdc68,
+    0 0 18px 5px #ff7c1fce,
+    0 0 46px 13px #ff8b1e75,
+    0 0 90px 24px #fd6a1e38;
+}
+.tg-project i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.25' numOctaves='4'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.85' d='M0 0h96v96H0z'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tg-project i::before {
+    animation: tg-surface 22s linear infinite;
+  }
+  .tg-project i {
+    animation: tg-corona 5s ease-in-out infinite alternate;
+  }
+}
+@keyframes tg-surface {
+  to {
+    background-position: 96px 0;
+  }
+}
+@keyframes tg-corona {
+  to {
+    filter: brightness(1.12);
+  }
+}
+.tg-evidence i {
+  background: #e2edff;
+  box-shadow: 0 0 14px #a7cbff;
+}
+.tg-dot.tg-paper.tg-linked::before {
+  content: "";
+  position: absolute;
+  inset: calc(11px - var(--radius));
+  border-radius: 50%;
+  border: 1px dashed currentColor;
+}
+.tg-dot:is(:hover, :focus-visible) {
+  z-index: 200 !important;
+  outline: none;
+}
+.tg-dot:is(:hover, :focus-visible) :is(i, .tg-number) {
+  outline: 1px solid #ffffffd9;
+  outline-offset: 3px;
+}
+.tg-dot[aria-pressed="true"] .tg-label b {
+  color: #ffadda;
 }
 .tg-focused .tg-dot[aria-pressed="false"]:not(:hover, :focus-visible) {
   opacity: 0.77;
-}
-.tg-dot.tg-paper i {
-  inset: 11px;
-}
-.tg-dot.tg-linked:not([aria-pressed="true"])::before {
-  inset: 4px;
-  border: 1px dashed currentColor;
-}
-.tg-dot.tg-project i::before,
-.tg-dot[aria-pressed="true"] i::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  box-shadow: 0 0 44px 10px currentColor;
-  opacity: 0.65;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .tg-dot[aria-pressed="true"] i::before {
-    animation: tg-pulse 4.8s ease-in-out infinite;
-  }
-}
-@keyframes tg-pulse {
-  50% {
-    transform: scale(1.28);
-    opacity: 0.35;
-  }
-}
-.tg-dot[aria-pressed="true"]::before,
-.tg-dot:hover::before,
-.tg-dot:focus-visible::before {
-  border: 1px solid currentColor;
-  box-shadow: 0 0 7px #8babff99;
-}
-.tg-dot:hover,
-.tg-dot:focus-visible,
-.tg-dot[aria-pressed="true"] {
-  z-index: 1;
-  outline: none;
-}
-.tg-dot:focus-visible::before {
-  outline: 2px solid white;
 }
 .tg-label {
   position: absolute;
@@ -459,6 +517,9 @@
 .tg-dot[aria-pressed="true"] .tg-label {
   font-size: 15px;
   font-weight: 600;
+}
+.tg-directed .tg-project .tg-label > span {
+  color: #ffe3a3;
 }
 .tg-small .tg-label {
   font-size: 13px;
@@ -684,7 +745,10 @@
   position: absolute;
   line-height: 20px;
   color: #d3f5ff;
-  background: #12173ada;
+  text-shadow:
+    0 1px 5px #020616,
+    0 0 5px #020616;
+  background: #0d133093;
   border-radius: 6px;
   font-size: 13px;
   white-space: nowrap;
@@ -693,8 +757,8 @@
   pointer-events: none;
 }
 .tg-record[aria-pressed="true"] .tg-milestone {
-  color: #fff;
-  background: #982269;
+  color: #ffddd6;
+  background: #5a244bba;
   font-weight: 600;
 }
 .tg-record:hover .tg-milestone {

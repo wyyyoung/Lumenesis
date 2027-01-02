@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
 } from "react";
 import { Link } from "react-router-dom";
@@ -25,7 +26,7 @@ import type { ScoredRecord } from "./insights-api";
 import type { Paper, RecordEvidence } from "./literature-api";
 import { Citations } from "./literature";
 import { sections } from "./record-content";
-import { pathLayout, recordPath, RecordPathBrowser } from "./record-path";
+import { recordPath, RecordPathBrowser } from "./record-path";
 import "./thought-graph.css";
 
 type Props = {
@@ -41,6 +42,7 @@ type Point = { x: number; y: number };
 type Dot = Point & {
   key: string;
   depth: number;
+  radius: number;
   label: string;
   type: "project" | "record" | "paper" | "evidence";
   score?: number;
@@ -48,7 +50,7 @@ type Dot = Point & {
   limit?: number;
   caption?: string;
 };
-const home = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, rise: 0, spread: 0 };
+const home = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, rise: 0 };
 const clampZoom = (zoom: number) => Math.max(0.55, Math.min(zoom, 2.8));
 
 // Each chronological position has its own camera bearing and height.
@@ -57,39 +59,32 @@ function orbit(index: number, count: number) {
   return { yaw: step * 0.98, rise: (step * 0.54) / Math.max(6, count - 1) };
 }
 
-function projectPoint(
-  u: number,
-  v: number,
-  z: number,
-  w: number,
-  h: number,
-  vertical: boolean,
-  view: typeof home,
-) {
-  const span = vertical ? h : w;
-  const x = u * span;
-  const y = (v - view.rise) * (vertical ? w : h);
-  z *= span;
-  const { yaw, pitch } = view;
-  const rx = x * Math.cos(yaw) - z * Math.sin(yaw);
-  const rz = x * Math.sin(yaw) + z * Math.cos(yaw);
-  const ry = y * Math.cos(pitch) - rz * Math.sin(pitch);
-  const depth = y * Math.sin(pitch) + rz * Math.cos(pitch);
-  const lens = Math.max(w, h) * 1.45;
-  const scale = (view.zoom * lens) / (lens - depth);
+const circle = 2 * Math.PI;
+function planet(index: number, count: number) {
+  const rings = Math.ceil(count / 12);
+  const perRing = Math.ceil(count / rings);
+  const ring = Math.floor(index / perRing);
+  const n = Math.min(perRing, count - ring * perRing);
   return {
-    x: w / 2 + view.x + (vertical ? ry : rx) * scale,
-    y: h / 2 + view.y + (vertical ? rx : ry) * scale,
-    depth,
+    angle: (circle * ((index % perRing) + 0.5 * ring)) / n,
+    spacing: circle / n,
+    orbit: rings === 1 ? 0.296 : 0.2 + (0.125 * ring) / (rings - 1),
   };
+}
+
+function line(points: Point[]) {
+  return (
+    "M" + points.map(({ x, y }) => x.toFixed(1) + " " + y.toFixed(1)).join("L")
+  );
 }
 
 function curve(a: Dot, b: Dot, bend: number) {
   const cx = (a.x + b.x) / 2 + (b.y - a.y) * bend;
   const cy = (a.y + b.y) / 2 - (b.x - a.x) * bend;
   const distance = Math.hypot(b.x - cx, b.y - cy);
-  if (distance < 12) return "";
-  const t = 12 / distance;
+  const gap = b.radius + 3;
+  if (distance < gap) return "";
+  const t = gap / distance;
   return `M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x + t * (cx - b.x)} ${b.y + t * (cy - b.y)}`;
 }
 
@@ -101,20 +96,29 @@ function labels(
   vertical: boolean,
   numbered: boolean,
 ) {
-  const boxes = dots.map(({ x, y }) => ({ x: x - 10, y: y - 10, width: 20 }));
+  const boxes = dots.map(({ x, y, radius: r }) => ({
+    x: x - r,
+    y: y - r,
+    width: 2 * r,
+    height: 2 * r,
+  }));
   function place(dot: Dot, width: number) {
     const { x, y } = dot;
     if (x < 0 || x > w || y < 0 || y > h) return;
-    const below = [x - width / 2, y + 21];
-    const above = [x - width / 2, y - 41];
-    const right = [x + 17, y - 10];
-    const leftSide = [x - width - 17, y - 10];
+    const gap = Math.max(16, dot.radius + 7);
+    const below = [x - width / 2, y + gap];
+    const above = [x - width / 2, y - gap - 20];
+    const side = dot === dots[0] ? gap + dot.radius * 0.7 : gap;
+    const right = [x + side, y - 10];
+    const leftSide = [x - width - side, y - 10];
     const positions =
       vertical && dot.type === "record"
-        ? [right, leftSide, below, above]
+        ? numbered
+          ? [right, leftSide]
+          : [right, leftSide, below, above]
         : !vertical &&
             (dot.type === "paper" ||
-              dot.type === "project" ||
+              (dot.type === "project" && !numbered) ||
               (numbered && dot.type === "record" && y < h / 2))
           ? [above, below, right, leftSide]
           : [below, above, right, leftSide];
@@ -127,11 +131,12 @@ function labels(
           (b) =>
             l < b.x + b.width + 2 &&
             l + width + 2 > b.x &&
-            Math.abs(top - b.y) < 22,
+            top < b.y + b.height + 2 &&
+            top + 22 > b.y,
         )
       )
         continue;
-      boxes.push({ x: l, y: top, width });
+      boxes.push({ x: l, y: top, width, height: 20 });
       return { left: l - x + 16, top: top - y + 16, width };
     }
   }
@@ -140,10 +145,15 @@ function labels(
       if (!dot.caption) return;
       return place(
         dot,
-        Math.min(dot.caption.length * 14 + 12, vertical ? 118 : 142),
+        Math.min(
+          dot.caption.length * (/^[\w-]+$/.test(dot.caption) ? 8 : 14) + 12,
+          vertical ? 118 : Math.min(w * 0.23, 275),
+        ),
       );
     }
-    if (numbered && vertical && dot.type === "paper") return;
+    if (numbered && dot.type === "paper") return;
+    if (numbered && dot.type === "project" && dot.caption)
+      return place(dot, 50);
     if (dot.type === "evidence") return place(dot, dot.label.length * 14 + 4);
     const full = Math.min(
       dot.limit ?? 155,
@@ -163,27 +173,15 @@ const sky = (
     viewBox="0 0 700 430"
     preserveAspectRatio="none"
   >
-    {Array.from({ length: 220 }, (_, i) => (
+    {Array.from({ length: 460 }, (_, i) => (
       <circle
         key={i}
         cx={Math.abs(Math.sin(i * 54.7) * 13473) % 700}
         cy={Math.abs(Math.cos(i * 17.2) * 9325) % 430}
-        r={i % 13 ? 0.75 : 1.3}
+        r={i % 23 ? 0.38 + (i % 5) * 0.11 : 1.25}
         opacity={0.14 + (i % 7) * 0.07}
       />
     ))}
-    <g transform="rotate(-18 330 215)" fill="none" stroke="#79acf6">
-      <ellipse cx="330" cy="215" rx="292" ry="122" strokeOpacity=".12" />
-      <ellipse
-        cx="330"
-        cy="215"
-        rx="321"
-        ry="144"
-        strokeOpacity=".19"
-        strokeDasharray="2 8"
-      />
-      <ellipse cx="330" cy="215" rx="423" ry="196" strokeOpacity=".08" />
-    </g>
     <g fill="none" stroke="#c0dcff" opacity=".55" strokeWidth=".7">
       <path d="M80 116h8m-4-4v8M588 344h7m-3.5-3.5v7M434 63h5m-2.5-2.5v5" />
     </g>
@@ -205,8 +203,10 @@ export function ThoughtGraph({
   const frame = useRef(0);
   const records = useMemo(
     () =>
-      [...items].sort((a, b) =>
-        a.experiment_date.localeCompare(b.experiment_date),
+      [...items].sort(
+        (a, b) =>
+          a.experiment_date.localeCompare(b.experiment_date) ||
+          a.title.localeCompare(b.title, "zh-CN", { numeric: true }),
       ),
     [items],
   );
@@ -230,27 +230,17 @@ export function ThoughtGraph({
   const vertical = w < 520 || h > w;
   const span = Math.max(1, vertical ? h : w);
   const cross = vertical ? w : h;
-  const layout = useMemo(
-    () => (path.linked ? pathLayout(path, span, cross) : null),
-    [path, span, cross],
-  );
-  const bearing = layout?.get(active?.record_id);
   const [overview, setOverview] = useState(false);
   const focused = !!active && !overview;
+  const local = focused && !path.linked;
   const face = orbit(index, records.length);
-  const target = bearing
-    ? {
+  const target = local
+    ? { ...home, ...face }
+    : {
         ...home,
-        rise: -0.03,
-        zoom: 0.95,
-        yaw: focused ? Math.atan(0.7 * bearing.u) : 0,
-        pitch: focused
-          ? Math.atan((0.7 * (bearing.v + 0.03) * cross) / span)
-          : 0,
-      }
-    : focused
-      ? { ...home, ...face }
-      : { ...home, zoom: 0.93, rise: -0.08, spread: 1 };
+        yaw: focused ? planet(index, records.length).angle - 0.7 : -0.2,
+        pitch: -Math.asin(Math.min(0.83, (0.75 * cross) / span)),
+      };
   const [view, setView] = useState(target);
   const [open, setOpen] = useState<string>();
   const [highlight, setHighlight] = useState<string>();
@@ -278,7 +268,6 @@ export function ThoughtGraph({
       const mix = (a: number, b: number) => a + (b - a) * ease;
       setView({
         yaw: view.yaw + arc * ease,
-        spread: mix(view.spread, to.spread),
         rise: mix(view.rise, to.rise),
         pitch: mix(view.pitch, to.pitch),
         zoom:
@@ -368,8 +357,30 @@ export function ThoughtGraph({
     }
   }
 
-  const point = (x: number, y: number, z: number) =>
-    projectPoint(x, y, z, w, h, vertical, view);
+  // Project every body and track through the same camera. Roll the orbital
+  // plane and raise its centre to make room for the enlarged near side.
+  function point(u: number, v: number, z: number) {
+    const { yaw, pitch } = view;
+    const x = span * (u * Math.cos(yaw) - z * Math.sin(yaw));
+    const y = (v - view.rise) * cross;
+    const rz = span * (u * Math.sin(yaw) + z * Math.cos(yaw));
+    const ry = y * Math.cos(pitch) - rz * Math.sin(pitch);
+    const depth = y * Math.sin(pitch) + rz * Math.cos(pitch);
+    const scale = view.zoom / (1 - depth / ((local ? 1.45 : 1.8) * span));
+    const roll = local ? 0 : (-0.29 * cross) / span;
+    const sx = (x * Math.cos(roll) - ry * Math.sin(roll)) * scale;
+    const sy =
+      (ry * Math.cos(roll) + x * Math.sin(roll)) * scale -
+      (local ? 0 : cross * 0.06);
+    return {
+      x: w / 2 + view.x + (vertical ? sy : sx),
+      y: h / 2 + view.y + (vertical ? sx : sy),
+      depth,
+    };
+  }
+  function position(angle: number, orbit: number) {
+    return point(orbit * Math.sin(angle), 0, orbit * Math.cos(angle));
+  }
   const originals = (
     active
       ? [
@@ -398,7 +409,6 @@ export function ThoughtGraph({
   );
   const matches = current.find((row) => row.record_id === active?.record_id);
   const linkedIds = new Set(matches?.passages.map((p) => p.paper_id));
-  const local = focused && !path.linked;
   const shownPapers = local
     ? papers.filter((p) => linkedIds.has(p.id))
     : papers;
@@ -421,84 +431,106 @@ export function ThoughtGraph({
       0.035,
     );
   }
+  const density = Math.sqrt(8 / Math.max(8, records.length));
+  const unit =
+    Math.min(32, Math.max(14, cross * 0.052)) * Math.sqrt(view.zoom) * density;
   const root: Dot = {
     key: "project",
     type: "project",
     label: project.name,
-    limit: vertical ? w * 0.29 : Math.min(w * 0.255, 230),
-    ...(local
-      ? sourcePosition(0)
-      : point(
-          papers.length ? -0.37 : 0,
-          path.linked
-            ? -0.395
-            : records.length || papers.length
-              ? -0.44
-              : -0.08,
-          0,
-        )),
+    caption:
+      path.linked && project.name.length * 15 > w * 0.29 ? "课题" : undefined,
+    limit: vertical ? w * 0.36 : Math.min(w * 0.43, 350),
+    radius: local ? 11 : 1.72 * unit,
+    ...(local ? sourcePosition(0) : position(0, 0)),
   };
-  // Unfold the helix into alternating rows to avoid stacking distant dates.
-  const rows = Math.ceil(
-    records.length /
-      Math.max(4, Math.floor((vertical ? h : w) / (vertical ? 75 : 102))),
-  );
-  const columns = Math.ceil(records.length / Math.max(1, rows));
-  const entries: Dot[] = shownRecords.map((item, i) => {
-    const position = layout?.get(item.record_id);
+  const entries = shownRecords.map((item, i) => {
     const { yaw, rise } = orbit(start + i, records.length);
     const isActive = item.record_id === active.record_id;
     const step = path.byId.get(item.record_id)!;
     const milestone = step.parents.length !== 1 || step.children.length !== 1;
-    const row = Math.floor((start + i) / columns);
-    const offset =
-      fraction((start + i) % columns, columns) * (row % 2 ? -1 : 1);
-    const spread = (from: number, to: number) =>
-      from + (to - from) * view.spread;
+    const slot = planet(i, records.length);
+    const caption = item.title
+      .replace(/^([A-Z]?\d+)\s*·\s*/, "")
+      .replace(/（合成）$/, "");
+    const coded = /^([A-Z][\w-]*\d)｜(.+)$/i.exec(caption);
+    const pos = local
+      ? point(0.343 * Math.sin(yaw), rise, 0.343 * Math.cos(yaw))
+      : position(slot.angle, slot.orbit);
     return {
       key: item.record_id,
       label: item.title,
       caption:
-        isActive || (!vertical && milestone)
-          ? item.title
-              .replace(/^([A-Z]?\d+)\s*·\s*/, "")
-              .replace(/（合成）$/, "")
+        isActive || (!vertical && (milestone || records.length <= 6))
+          ? coded
+            ? coded[w < 950 ? 1 : 2]
+            : caption
           : undefined,
-      type: "record",
+      type: "record" as const,
       score: item.score,
       date: item.experiment_date,
       limit: overview
-        ? Math.min(160, vertical ? w * 0.36 : (w * 0.84) / columns)
+        ? Math.min(145, w * 0.23)
         : vertical
           ? w * 0.235
           : Math.min(285, w * (isActive ? 0.365 : 0.242)),
-      ...(position
-        ? point(position.u, position.v, position.z)
-        : point(
-            spread(0.343 * Math.sin(yaw), offset * 0.86),
-            spread(
-              rise,
-              0.02 + 0.48 * fraction(row, rows) + offset * offset * 0.23,
-            ),
-            spread(0.343 * Math.cos(yaw), 0.06 * Math.cos(offset * Math.PI)),
-          )),
+      ...slot,
+      ...pos,
+      radius: local
+        ? isActive
+          ? 14
+          : 9
+        : Math.max(10, unit * (1 + pos.depth / span) * (isActive ? 1.26 : 1)),
     };
   });
-  const sources: Dot[] = shownPapers.map((paper, i) => ({
-    key: paper.id,
-    label: paper.title || paper.filename,
-    type: "paper",
-    limit: vertical
-      ? w * 0.29
-      : Math.min(300, (w * 0.84) / (shownPapers.length + 1)),
-    ...(local
+  const paperOrbit = 0.425;
+  const sources: Dot[] = shownPapers.map((paper, i) => {
+    const pos = local
       ? sourcePosition(i + 1)
-      : point(
-          fraction(i + 1, shownPapers.length + 1) * 0.74,
-          path.linked ? -0.395 : -0.44,
-          -0.04,
-        )),
-  }));
+      : position((circle * i) / shownPapers.length + 0.35, paperOrbit);
+    return {
+      key: paper.id,
+      label: paper.title || paper.filename,
+      type: "paper",
+      limit: vertical
+        ? w * 0.29
+        : Math.min(300, (w * 0.84) / (shownPapers.length + 1)),
+      ...pos,
+      radius: local ? 7 : Math.max(5, unit * 0.49 * (1 + pos.depth / span)),
+    };
+  });
+  const tracks = new Set(entries.map((entry) => entry.orbit));
+  if (sources.length) tracks.add(paperOrbit);
+  function track(orbit: number) {
+    const points = Array.from({ length: 96 }, (_, i) =>
+      position((circle * i) / 96, orbit),
+    );
+    return line(points) + "Z";
+  }
+
+  // Follow the orbit between neighbours. A link that skips a planet bends
+  // inwards, so it cannot look like two dependencies.
+  function connection(
+    a: (typeof entries)[number],
+    b: (typeof entries)[number],
+  ) {
+    const delta = b.angle - a.angle;
+    const arc = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const shortcut = a.orbit === b.orbit && Math.abs(arc) > a.spacing + 0.01;
+    const points: Point[] = [a];
+    const gap = b.radius * (b.key === active?.record_id ? 1.7 : 1) + 3;
+    for (let i = 1; i <= 36; i++) {
+      const t = i / 36;
+      const radius = a.orbit + (b.orbit - a.orbit) * t;
+      const p = position(
+        a.angle + arc * t,
+        radius * (shortcut ? 1 - 0.35 * Math.sin(Math.PI * t) : 1),
+      );
+      if (Math.hypot(p.x - b.x, p.y - b.y) < gap) break;
+      points.push(p);
+    }
+    return line(points);
+  }
   const focus = entries.find((dot) => dot.key === active?.record_id) ?? root;
   const facts: Dot[] = (!local && active ? [] : originals).map(([label], i) => {
     const t = fraction(i, originals.length);
@@ -507,14 +539,15 @@ export function ThoughtGraph({
       key: label,
       label,
       type: "evidence",
+      radius: 6,
       ...(active
         ? branch(u, vertical ? 0.37 : 0.32 - 0.19 * t * t, 0.012)
         : point(u, 0.23, 0)),
     };
   });
-  const dots = [
+  const dots: Dot[] = [
     focus,
-    ...[root, ...sources, ...facts, ...entries].filter((dot) => dot !== focus),
+    ...[root, ...entries, ...facts, ...sources].filter((dot) => dot !== focus),
   ];
   const captions = labels(dots, w, h, vertical, path.linked);
   const byPaper = new Map(sources.map((dot) => [dot.key, dot]));
@@ -646,7 +679,17 @@ export function ThoughtGraph({
               </marker>
             ))}
           </defs>
-          {!layout &&
+          {!local &&
+            Array.from(tracks, (r) => (
+              <path
+                key={r}
+                className={
+                  r === paperOrbit ? "tg-orbit tg-paper" : "tg-orbit tg-record"
+                }
+                d={track(r)}
+              />
+            ))}
+          {!path.linked &&
             (focused ? [focus] : [...entries, ...sources]).map((dot) => (
               <path
                 key={dot.key}
@@ -671,22 +714,13 @@ export function ThoughtGraph({
               markerEnd={`url(#${uid}paper)`}
             />
           ))}
-          {layout
+          {path.linked
             ? path.steps.flatMap((step) =>
                 step.parents.map((parent) => {
                   const from = parent.record.record_id,
                     to = step.record.record_id;
                   const a = byEntry.get(from)!,
                     b = byEntry.get(to)!;
-                  const { row, depth } = layout.get(from)!;
-                  const destination = layout.get(to)!;
-                  const detour =
-                    row !== destination.row || destination.depth > depth + 1;
-                  const bend = detour
-                    ? (row % 2 ? -1 : 1) *
-                      (vertical ? -1 : 1) *
-                      Math.min(0.42, 52 / Math.hypot(b.x - a.x, b.y - a.y))
-                    : 0;
                   const upstream =
                     step === path.active || path.upstream.has(step);
                   const downstream =
@@ -697,7 +731,7 @@ export function ThoughtGraph({
                       data-from={from}
                       data-to={to}
                       className="tg-predecessor"
-                      d={curve(a, b, bend)}
+                      d={connection(a, b)}
                       opacity={overview || upstream || downstream ? 1 : 0.32}
                       markerEnd={`url(#${uid}time)`}
                     />
@@ -706,7 +740,9 @@ export function ThoughtGraph({
               )
             : entries.slice(1).map((dot, i) => {
                 const previous = entries[i];
-                const d = curve(previous, dot, vertical ? -0.14 : 0.14);
+                const d = local
+                  ? curve(previous, dot, vertical ? -0.14 : 0.14)
+                  : connection(previous, dot);
                 return previous.date === dot.date ? (
                   <path key={dot.key} className="tg-same-day" d={d} />
                 ) : (
@@ -757,7 +793,19 @@ export function ThoughtGraph({
               data-muted={muted || undefined}
               aria-pressed={dot.type === "record" ? dot === focus : undefined}
               className={`tg-dot tg-${dot.type}${links.some((link) => link.source === dot || link.entry === dot) ? " tg-linked" : ""}`}
-              style={{ left: dot.x, top: dot.y }}
+              style={
+                {
+                  left: dot.x,
+                  top: dot.y,
+                  zIndex: Math.round(100 + (100 * dot.depth) / span),
+                  "--radius": dot.radius + "px",
+                  "--light":
+                    (local
+                      ? 32
+                      : 50 - 19 * Math.tanh((dot.x - root.x) / (span * 0.13))) +
+                    "%",
+                } as CSSProperties
+              }
               onMouseEnter={() =>
                 !local && dot.type === "paper" && setHighlight(dot.key)
               }
@@ -781,29 +829,37 @@ export function ThoughtGraph({
                       {dot.caption}
                     </span>
                   )}
-                  <span
-                    className="tg-hover"
-                    style={{
-                      left: Math.max(
-                        20 - dot.x,
-                        Math.min(-94, w - dot.x - 208),
-                      ),
-                      ...(dot.y < 90 ? { top: 35, bottom: "auto" } : {}),
-                    }}
-                  >
-                    {dot.label} · {dot.score} 分
-                  </span>
                 </>
               ) : (
                 <i
                   style={{
-                    transform: `scale(${1 + (dot.depth / Math.max(1, w, h)) * 0.65})`,
+                    transform: local
+                      ? "scale(" + (1 + (dot.depth / span) * 0.65) + ")"
+                      : undefined,
                   }}
                 />
               )}
+              {(step || (path.linked && dot.type === "paper")) && (
+                <span
+                  className="tg-hover"
+                  style={{
+                    left: Math.max(20 - dot.x, Math.min(-94, w - dot.x - 208)),
+                    ...(dot.y < 90
+                      ? { top: dot.radius + 23, bottom: "auto" }
+                      : {}),
+                  }}
+                >
+                  {dot.label}
+                  {step && " · " + dot.score + " 分"}
+                </span>
+              )}
               {!step && captions[i] && (
                 <span className="tg-label" style={captions[i]}>
-                  <span>{dot.label}</span>
+                  <span>
+                    {dot.type === "project" && dot.caption
+                      ? dot.caption
+                      : dot.label}
+                  </span>
                   {!overview && dot.score != null && <b>{dot.score} 分</b>}
                 </span>
               )}

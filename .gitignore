@@ -9,6 +9,7 @@ backend/data/
 .env.*
 !.env.example
 *.db
+!evaluation/34/research.db
 *.db-wal
 *.db-shm
 *.db-journal

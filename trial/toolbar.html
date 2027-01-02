@@ -1,0 +1,75 @@
+<style>
+  .trial-bar { position:sticky; top:0; z-index:40; display:flex; align-items:center;
+    justify-content:flex-end; gap:12px; height:40px; padding:0 24px;
+    background:#20244e; color:#f1f4ff; font-size:13px; white-space:nowrap }
+  .trial-bar strong { margin-right:auto }
+  .trial-bar span { color:#aed4fc }
+  .trial-bar button { font:inherit; background:transparent; color:inherit;
+    border:1px solid #858cca; border-radius:7px; padding:3px 9px }
+  .trial-bar button:hover { background:#444b88 }
+  .trial-bar[data-example=no] .only-sample, .trial-bar[data-example=yes] .only-mine { display:none }
+  body .sidebar, body .topbar { top:40px }
+  body .app, body .main-shell { min-height:calc(100dvh - 40px) }
+  body .assistant-app .main-shell { height:calc(100dvh - 40px); min-height:0 }
+  body .assistant-app .topbar { top:0 }
+  @media (max-width:660px) {
+    .trial-bar { padding:0 8px; gap:6px; font-size:12px }
+    .trial-bar button { padding:3px 5px }
+    .trial-bar .hint { display:none }
+  }
+</style>
+<form class="trial-bar" method="post" action="/trial/action" data-example="{{example}}">
+  <input type="hidden" name="view" value="{{view}}">
+  <strong class="only-mine">我的空间</strong>
+  <strong class="only-sample">示例副本<span class="hint">　新建课题请切换到我的空间</span></strong>
+  <span>{{model}}</span>
+  <button name="action" value="switch" class="only-mine">打开示例</button>
+  <button name="action" value="switch" class="only-sample">我的空间</button>
+  <button name="action" value="reset" class="only-sample">重置示例</button>
+  <button name="action" value="logout">退出</button>
+</form>
+<script>
+  (() => {
+    const view = "{{view}}";
+    const tab = new BroadcastChannel("gewulab-trial");
+    function clearDrafts() {
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith("gewulab:") || key === "trial-view") sessionStorage.removeItem(key);
+      }
+    }
+    tab.onmessage = event => {
+      if (event.data !== view) {
+        clearDrafts();
+        document.body.replaceChildren();
+        location.replace("/");
+      }
+    };
+    tab.postMessage(view);
+    // Scope unsent assistant drafts to this tab and the current login and space.
+    if (sessionStorage.getItem("trial-view") !== view) {
+      clearDrafts();
+      sessionStorage.setItem("trial-view", view);
+    }
+    Object.defineProperty(window, "localStorage", { value: sessionStorage });
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) location.reload();
+    });
+    document.querySelector(".trial-bar").onsubmit = event => {
+      if (event.submitter?.value === "reset" &&
+          !confirm("确定恢复初始示例？示例中的修改、记录、对话和经验将被清除。我的空间和其他评委的数据保持不变。")) {
+        event.preventDefault();
+      }
+    };
+    // An older tab must not submit an edit under the next user's cookie.
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init = {}) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return nativeFetch(input, init);
+      const headers = new Headers(init.headers ?? input.headers);
+      headers.set("X-Trial-View", view);
+      const response = await nativeFetch(input, { ...init, headers });
+      if (response.status === 401) location.replace("/");
+      return response;
+    };
+  })();
+</script>

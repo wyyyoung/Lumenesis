@@ -1,10 +1,12 @@
 from io import BytesIO
 from uuid import uuid4
 
+import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app import assistant
+from app.models import Paper
 from test_api import client, payload
 from test_assistant import conversation
 
@@ -52,6 +54,31 @@ def test_papers_are_scoped_deduplicated_and_traceable(client):
     assert api.delete(url + path).status_code == 200
     assert api.get(url + path + "/file").status_code == 404 and api.get(url).json() == []
     assert len(api.get(other).json()) == 1
+
+
+@pytest.mark.parametrize("filename,source_url,status", [
+    ("notes.md", "https://example.org/article", 302),
+    ("notes.txt", "http://example.org/article", 302),
+    ("notes.md", "", 200),
+    ("article.pdf", "https://example.org/article", 200),
+])
+def test_paper_details_and_original_source(client, filename, source_url, status):
+    api, factory = client
+    _, url = project(api)
+    raw = pdf("Surface tension.") if filename.endswith(".pdf") else b"Surface tension."
+    paper = api.post(url, files={"file": (filename, raw)}).json()
+    assert paper["details"] == {}
+    details = {"source_url": source_url, "year": 2025}
+    with factory() as db:
+        db.get(Paper, paper["id"]).details = details
+        db.commit()
+    assert api.get(url).json()[0]["details"] == details
+    response = api.get(f"{url}/{paper['id']}/file", follow_redirects=False)
+    assert response.status_code == status
+    if status == 302:
+        assert response.headers["location"] == source_url
+    else:
+        assert response.content == raw
 
 
 def test_invalid_papers_leave_no_partial_entries(client):

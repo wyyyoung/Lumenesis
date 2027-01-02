@@ -142,14 +142,38 @@ class Tracking(Base):
     __tablename__ = "project_tracking"
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
     enabled: Mapped[bool] = mapped_column(default=False)
+    stopped: Mapped[bool] = mapped_column(default=False, server_default="0")
     focus: Mapped[str] = mapped_column(Text, default="")
     version: Mapped[int] = mapped_column(Integer, default=1)
     updated_at: Mapped[str] = mapped_column(String)
 
 
+class ResearchEntry(Base):
+    """Submission-time knowledge. A later recheck must not rewrite this row."""
+    __tablename__ = "research_entries"
+    record_id: Mapped[str] = mapped_column(ForeignKey("records.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    basis: Mapped[dict] = mapped_column(JSON)
+    facts: Mapped[list] = mapped_column(JSON)
+    submitted_at: Mapped[str]
+
+
+class ObjectLink(Base):
+    __tablename__ = "research_links"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    source: Mapped[dict] = mapped_column(JSON)
+    target: Mapped[dict] = mapped_column(JSON)
+    kind: Mapped[str]
+    confirmed_at: Mapped[str]
+    removed_at: Mapped[str] = mapped_column(default="")
+
+
 class AnalysisJob(Base):
     __tablename__ = "analysis_jobs"
-    __table_args__ = (UniqueConstraint("record_id", "record_version", "tracking_version", "flow_version"),)
+    __table_args__ = (UniqueConstraint("record_id", "record_version", "tracking_version", "flow_version", "reason"),)
+    reason: Mapped[str] = mapped_column(default="submit", server_default="submit")
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
