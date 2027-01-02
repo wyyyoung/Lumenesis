@@ -1267,6 +1267,10 @@ function RuleEditor({
         ? { check: fragment }
         : {}),
     });
+  const selectQuote = (el: HTMLTextAreaElement) => {
+    const part = el.value.slice(el.selectionStart, el.selectionEnd).trim();
+    if (part) choose(field, part);
+  };
   const extract = useMutation({
     mutationFn: () =>
       write<
@@ -1362,16 +1366,14 @@ function RuleEditor({
             <label>
               在原文中选中要保留的连续句子
               <Input.TextArea
-                readOnly
+                aria-readonly="true"
+                onBeforeInput={(e) => e.preventDefault()}
                 rows={4}
                 value={text}
                 disabled={extract.isPending}
-                onSelect={(e) => {
-                  const el = e.currentTarget;
-                  const part = el.value
-                    .slice(el.selectionStart, el.selectionEnd)
-                    .trim();
-                  if (part) choose(field, part);
+                onSelect={(e) => selectQuote(e.currentTarget)}
+                onChange={() => {
+                  /* 保留原文，允许键盘选区 */
                 }}
               />
             </label>

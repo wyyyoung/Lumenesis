@@ -145,9 +145,16 @@ test("从长正文选择复盘原句，跳过下一步日程，刷新后仍能�
   await choose(0, "称量复盘");
   await choose(1, "正文与实验信息");
   const original = modal.getByRole("textbox", { name: /在原文中选中/ });
-  await original.focus();
-  await original.press("Control+End");
-  for (const _char of sentence) await original.press("Shift+ArrowLeft");
+  await original.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.down("Shift");
+  for (const _char of sentence) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.up("Shift");
+  expect(
+    await original.evaluate((el: HTMLTextAreaElement) =>
+      el.value.slice(el.selectionStart, el.selectionEnd),
+    ),
+  ).toBe(sentence);
   await expect(
     modal.getByRole("textbox", { name: /提炼和保存的原句/ }),
   ).toHaveValue(sentence);
