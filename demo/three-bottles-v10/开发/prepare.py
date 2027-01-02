@@ -1,4 +1,4 @@
-"""格物 ff7c982 合成案例准备工具，仅供独立的本机演示库使用。
+"""格物 J 课题分段准备工具，用于本机项目库或独立演示库。
 
 在本目录运行 python prepare.py 00 --case J --run take01
 默认仅打印所选阶段的本地内容。明确加 --apply 才连接本机 API。
@@ -27,7 +27,9 @@ def load_case(code, phase, tag):
     """只读取到当前阶段，避免把后续结果提前送入课题。"""
     folder = DATA / code
     project = read_json(folder / "project.json")
-    project["name"] = project["name"].strip() + " · " + tag + " · v10"
+    project["name"] = project["name"].strip()
+    if code != "J" or tag != "take01":
+        project["name"] += " · " + tag + " · v10"
     if len(project["name"]) > 160:
         raise ValueError("课题名过长，请缩短场次名。")
     rows = []
@@ -41,7 +43,7 @@ def load_case(code, phase, tag):
             key, links, content = row["source_key"], row["links"], row["content"]
             title = content["title"]
             if row["synthetic"] is not True or row["project"] != code or row["phase"] != step:
-                raise ValueError(f"{key} 的合成标记、课题或阶段不符。")
+                raise ValueError(f"{key} 的来源标记、课题或阶段不符。")
             if not key or key in keys or not title.strip() or title != title.strip() or title in titles:
                 raise ValueError(f"{key} 的编号或标题无效、重复。")
             if not isinstance(links, list) or len(set(links)) != len(links) or not set(links) <= keys:
