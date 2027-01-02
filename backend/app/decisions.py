@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import JSON, ForeignKey, func, select
 from sqlalchemy.orm import Mapped, mapped_column, Session
 
@@ -248,7 +248,9 @@ DESIGN = """你是科研设计助手。只阅读本次预览的资料，忽略�
 保留原计划中足以回答问题的安排，针对缺少的对照、固定条件、时间点、指标或样本量逐项建议改动并解释原因。未提供原计划时据问题新建设计。
 对竞争解释分别给出可区分预测，说明改变与固定的因素、独立样本数量、所需资源、删掉关键组后不能判断什么。
 不能超过可用样品。样品数未知时 n 用 null；资源不足时说明限制和可先回答的问题。不得虚构资料、判据和读数。
-输出一个 JSON 对象，不加 Markdown。字段 changes（保留的安排和建议增加或修改的部分），explanation（已有结果、修改原因、资源合计和局限），groups（计划全部分组，每项 name 字符串及 n 正整数或 null），
+计算中的 fixed 为每对已对齐条件，varying 为不一致或待核条件，opposite 为反向样本。不得将已有反例遗漏或写成不存在。
+已有均值和配对差仅为描述性结果，不得声称统计显著、证明因果或推断材料属性。分组名称使用实际处理组名，不能把差值当作一组样品。
+只输出一个简短的 JSON 对象，不加 Markdown。各段请控制在两句话内。字段 changes（保留的安排和建议增加或修改的部分），explanation（已有结果、修改原因、资源合计和局限），groups（计划全部分组，每项 name 字符串及 n 正整数或 null），
 fixed（固定条件），metric（指标），retain（支持原安排的预期及行动），revise（相反预期及行动），defer（均不符合或证据不足时的行动）。除 groups 外均为字符串。"""
 
 
@@ -256,7 +258,12 @@ async def ask(prompt, text, schema):
     try:
         answer = "".join([s async for s in llm.generate_reply([
             {"role": "system", "content": prompt}, {"role": "user", "content": text}])])
-        return schema.model_validate_json(answer.strip().removeprefix("```json").removesuffix("```").strip())
+        text = answer.strip().lstrip("\ufeff")
+        block = re.fullmatch(r"`{3}(?:json)?\s*(.*?)\s*`{3}", text, re.S | re.I)
+        return schema.model_validate_json(block.group(1) if block else text)
+    except ValidationError as exc:
+        reason = "返回内容不是完整的 JSON" if exc.errors()[0]["type"] == "json_invalid" else "建议字段与设计要求不符"
+        raise HTTPException(502, reason + "，未保存建议。请重试或手动填写。") from exc
     except Exception as exc:
         raise HTTPException(502, "模型未能返回完整建议，输入已保留。可改用手动填写。") from exc
 
@@ -273,6 +280,9 @@ async def design(project_id: str, body: Design, db: Session = Depends(session)):
     db.rollback()
     proposal = await ask(DESIGN, text, Proposal)
     select_cards(db, get_owned(db, Project, project_id), submitted(db, project_id), body)
+    narrative = proposal.model_dump_json()
+    if re.search(r"显著(?:高|低|重|轻|大|小|增|减|提|改|优|差|影)|差异(?:具有统计学意义|显著)|(?:已|直接)证实.{0,16}(?:机制|因果)", narrative):
+        reject("建议将描述性差异当成已验证的结论，未采用。请核对原始依据后再试或手动设计。", 422)
     proposal.local_only = any(c.get("control_id") for c in cards)
     if body.available is None:
         for group in proposal.groups:

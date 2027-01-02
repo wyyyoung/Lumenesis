@@ -176,3 +176,32 @@ def test_other_project_control_restriction_survives_deselection_and_revision(cli
         request_id=str(uuid4()), task="核查", trigger="读数", check="核实仪器", state="enabled",
         decision_id=link["id"], decision_version=2, source_id=row["id"], source_version=row["version"]))
     assert response.status_code == 409 and "其他课题" in response.text
+
+
+def test_design_does_not_promote_unsupported_significance(client, monkeypatch):
+    api, _ = client
+    pid = post(api, "projects", name="均值检查")["id"]
+    async def overclaim(messages):
+        yield ('{"changes":"增加对照","groups":[],"fixed":"同温","explanation":"实验组显著重于对照",'
+               '"retain":"继续","revise":"调整","defer":"补测","metric":"质量"}')
+    monkeypatch.setattr(llm, "generate_reply", overclaim)
+    result = api.post(f"/api/v1/projects/{pid}/design", json={"question":"如何比较质量？","keys":[]})
+    assert result.status_code == 422 and "描述性差异" in result.text
+    assert not api.get(f"/api/v1/projects/{pid}/decisions").json()["history"]
+
+
+def test_design_validates_fenced_response_and_keeps_invalid_output_unsaved(client, monkeypatch):
+    api, _ = client
+    pid = post(api, "projects", name="设计校验")["id"]
+    url = f"/api/v1/projects/{pid}/"
+    body = {"question":"如何按来源配对？","keys":[]}
+    async def generate(messages):
+        yield answer
+    monkeypatch.setattr(llm, "generate_reply", generate)
+    answer = ('```JSON\n{"groups":[],"fixed":"同温","explanation":"核对来源",'
+              '"retain":"继续","revise":"调整","defer":"补测","metric":"质量"}\n```')
+    assert api.post(url+"design", json=body).is_success
+    for answer, reason in (('{"groups":', "JSON"), ('{"groups":[]}', "字段")):
+        error = api.post(url+"design", json=body)
+        assert error.status_code == 502 and reason in error.text
+    assert not api.get(url+"decisions").json()["history"]

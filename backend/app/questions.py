@@ -60,6 +60,7 @@ def origin(db, project_id, notification_id, rows):
                     "direction", "threshold", "joint", "versions", "alternative_control", "original_control",
                     "source_group", "control", "target_time", "base_time")
             summary = {k: result[k] for k in keys if k in result}
+            summary.update({k: calc[k] for k in ("fixed", "varying", "opposite", "opposite_count") if k in calc})
             summary["metric"] = result["mapping"]["value"]
             if result["status"] != "ok":
                 summary.update(value=None, issues=result["issues"][:5])

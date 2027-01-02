@@ -26,14 +26,10 @@ http
             {
               kind: "missing_evidence",
               title: "新计划仍缺待补测量",
-              question_id: question.id,
-              question_version: question.version,
               reason: "本轮计划与保存的问题有关。",
               limitations: "仍缺关键的对照。",
               suggestion: "请核对未安排的测量。",
-              evidence: [
-                { source_id: "R1", field: "title", quote: current.title },
-              ],
+              references: [question.ref],
             },
           ]
         : calculation
@@ -44,18 +40,10 @@ http
                 reason: "按来源配对可以减少批次差异。",
                 limitations: "其他条件未必一致。",
                 suggestion: "复查反向样本和处理条件。",
-                evidence: [
-                  {
-                    source_id: "R1",
-                    field: "title",
-                    quote: current.title,
-                    calculation_id: calculation.id,
-                    statement: calculation.statement,
-                  },
-                ],
+                references: [calculation.ref],
               },
             ]
-          : historical && current.results.includes("43%")
+          : historical && current.results?.includes("43%")
             ? [
                 {
                   kind: "decision_review",

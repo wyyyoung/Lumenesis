@@ -218,6 +218,23 @@ def readings(quote):
         yield " ".join(group)
 
 
+def verified_limits(calculations):
+    """State limitations from the selected calculations, without inferring material properties."""
+    notes = []
+    for calc in calculations:
+        if calc["status"] != "ok":
+            notes.append(calc["group"] + "待核对，" + "、".join(calc.get("issues", [])[:2]))
+        if calc.get("varying"):
+            notes.append(calc["group"] + "未固定或待核对的条件包括" + "、".join(calc["varying"]))
+        if calc.get("opposite"):
+            names = "、".join(o["key"] for o in calc["opposite"])
+            notes.append(calc["group"] + "存在反向样本，见" + names)
+    notes.append("配对结果只能描述当前样本的差异，尚不能确定原因。备选对照不改变原判据"
+                 if any(c.get("alternative_control") for c in calculations)
+                 else "当前数据不能独立证明因果关系")
+    return "。".join(dict.fromkeys(notes))[:1799] + "。"
+
+
 def validate_findings(raw, inputs):
     result = AnalysisResult.model_validate(raw)
     records = {row["source_id"]: row for row in inputs["records"]}
@@ -247,7 +264,7 @@ def validate_findings(raw, inputs):
     supported = set()
     for finding in result.findings:
         sources, quotes = set(), []
-        joint = []
+        joint, question = [], None
         if finding.question_id or finding.question_version:
             question = next((q for q in inputs["context"]["questions"]
                              if q["id"] == finding.question_id and q["version"] == finding.question_version), None)
@@ -277,6 +294,10 @@ def validate_findings(raw, inputs):
                 raise ValueError("请同时引用当前提交参与的联合计算")
             for calc in joint:
                 narrative = narrative.replace(calc["statement"], "")
+                if calc["control"]:
+                    # The exact pair is a label too. Never strip the reverse order or an uncited pair.
+                    pair = re.escape(calc["source_group"]) + r"\s*−\s*" + re.escape(calc["control"])
+                    narrative = re.sub(pair, "", narrative)
             if numbers(narrative) or re.search(r"百分点|[%％]|高于|低于|大于|小于|显著|增加了|下降了|上升了|降低了|优于|劣于|[−><=]", narrative):
                 raise ValueError("联合计算的方向和数值由程序显示，请勿在解释中另写数值或比较方向")
         elif (finding.kind in ("comparability", "decision_review") and not finding.question_id
@@ -301,6 +322,14 @@ def validate_findings(raw, inputs):
                                and any(codes(q) & codes(ref.quote) for q in measuring) for ref in finding.evidence):
                         raise ValueError("引用的对象和读数未对应，需核对归属")
         supported.update(allowed)
+        if joint:
+            finding.limitations = verified_limits(joint)
+        elif question:
+            missing = "、".join(question["missing"])
+            covered = "、".join(question["covered"])
+            finding.limitations = (("已安排" + covered + "。" if covered else "") +
+                                   ("当前计划仍缺" + missing + "。" if missing else "请核对原问题与新计划的关系。") +
+                                   "计划中的安排不能当作已经完成的测量。")
     if not numbers(result.summary) <= supported:
         raise ValueError("摘要含未核对的数字")
     return result

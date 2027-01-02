@@ -62,6 +62,21 @@ def test_pair_before_text_selection_and_grounded_claim(client, monkeypatch):
     assert "编号：" not in sent and "Q0" not in sent and "cells" not in sent
     valid = response(inputs)
     validate_findings(valid, inputs)
+    selected = deepcopy(valid)
+    del selected["findings"][0]["evidence"]
+    selected["findings"][0]["references"] = ["C1"]
+    invalid = deepcopy(selected)
+    invalid["findings"][0]["references"] = ["C9999"]
+    with pytest.raises(ValueError):
+        validate_findings(worker.bind_references(invalid, inputs), inputs)
+    bound = validate_findings(worker.bind_references(selected, inputs), inputs)
+    citation = bound.findings[0].evidence[0]
+    assert citation.statement == first["statement"] and citation.calculation_id == first["id"]
+    assert citation.quote == latest["title"] and citation.source_id == "R1"
+    assert "反向样本" in bound.findings[0].limitations and "南" in bound.findings[0].limitations
+    named = deepcopy(valid)
+    named["findings"][0]["reason"] = "涂层−薄膜这一比较控制了温度。"
+    validate_findings(named, inputs)
     for claim in ("涂层 − 薄膜 = 3.3333 mg（n=3）", "薄膜 − 涂层 = 3.3333 g（n=3）",
                   "涂层 − 空白 = 3.3333 g（n=3）", "涂层 − 薄膜 = 33.33 g（n=3）"):
         wrong = deepcopy(valid)
@@ -69,7 +84,7 @@ def test_pair_before_text_selection_and_grounded_claim(client, monkeypatch):
         with pytest.raises(ValueError):
             validate_findings(wrong, inputs)
     for claim in ("已证实涂层作用机制", "因果机制已经被证实", "涂层比薄膜高 3.3333 mg",
-                  "薄膜高于涂层", "你此前保存的问题已经解决"):
+                  "薄膜高于涂层", "薄膜−涂层这一比较控制了温度。", "你此前保存的问题已经解决"):
         wrong = deepcopy(valid)
         wrong["findings"][0]["reason"] = claim
         with pytest.raises(ValueError):
@@ -78,6 +93,10 @@ def test_pair_before_text_selection_and_grounded_claim(client, monkeypatch):
     notice = lambda: api.get("/api/v1/notifications?record_id="+latest["id"]).json()[0]
     assert notice()["validity"] == "valid"
     saved = notice()["evidence"][0]["calculation"]
+    stored = api.get("/api/v1/analysis/jobs?record_id="+latest["id"]).json()[0]["result"]
+    evidence = stored["findings"][0]["evidence"][0]
+    assert evidence["record_id"] == latest["id"] and evidence["calculation"] == saved
+    assert "snapshot" not in evidence
     source = {k: saved[k] for k in ("id","mapping_id","versions","alternative_control")}
     path = f"/api/v1/projects/{pid}/calculations/joint/source"
     assert api.post(path, json=source).json()["samples"][0]["cells"]
@@ -110,6 +129,7 @@ def test_late_response_and_saved_question_withdrawal(client, monkeypatch):
     worker.finish(review["id"],review["token"],raw=raw)
     alerts = lambda: api.get("/api/v1/notifications?record_id="+task["id"]).json()
     assert alerts()[0]["evidence"][0]["question"]["version"] == 1
+    assert "已安排重量" in alerts()[0]["limitations"] and "仍缺空白对照" in alerts()[0]["limitations"]
     record(api, pid, title="另一安排", next_steps="计划测量涂层的重量")
     late = worker.claim()
     post(api, path, id=question["id"], expected_version=1, status="withdrawn")
