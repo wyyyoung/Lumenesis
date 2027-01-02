@@ -1,6 +1,8 @@
 from alembic import context
-from app.database import Base, engine
-from app import models
+from app.database import Base, current_engine
+from app import models, calculations, decisions
+
+engine = current_engine.get()
 
 if context.is_offline_mode():
     context.configure(url=str(engine.url), target_metadata=Base.metadata, literal_binds=True)

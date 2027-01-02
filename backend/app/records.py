@@ -8,7 +8,7 @@ from .database import session
 from .models import Record, Revision, WORKSPACE_ID
 from .schemas import RecordCreate, RecordEdit, Submit, record_text
 from .services import begin_write, check_project, check_version, get_owned, now, record_summary, remember, replay, save_revision, view
-from .analysis import enqueue, invalidate_project
+from .analysis import submitted
 
 router = APIRouter(prefix="/records")
 
@@ -94,10 +94,7 @@ def edit_record(identifier: str, body: RecordEdit, db: Session = Depends(session
         row.updated_at = now()
         save_revision(db, row, "edited")
         if row.status == "submitted":
-            invalidate_project(db, previous_project, cancel_pending=False)
-            if row.project_id != previous_project:
-                invalidate_project(db, row.project_id, cancel_pending=False)
-            enqueue(db, row)
+            submitted(db, row, previous_project)
     db.commit()
     return view(row)
 
@@ -117,8 +114,7 @@ def submit_record(identifier: str, body: Submit, db: Session = Depends(session))
         row.version += 1
         row.updated_at = now()
         save_revision(db, row, "submitted")
-        invalidate_project(db, row.project_id, cancel_pending=False)
-        enqueue(db, row)
+        submitted(db, row)
     result = view(row)
     remember(db, body.request_id, route, payload, result)
     db.commit()

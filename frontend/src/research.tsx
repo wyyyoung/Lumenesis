@@ -18,11 +18,14 @@ import {
 } from "lucide-react";
 import { api, formatDate, params, write, type Project } from "./api";
 import { CardTitle, Failure } from "./components";
+import { DesignButton } from "./decisions";
+import { CalculationSource } from "./calculations";
 import "./research.css";
 
 type Tracking = {
   project_id: string;
   enabled: boolean;
+  stopped?: boolean;
   focus: string;
   version: number;
 };
@@ -32,6 +35,18 @@ type Evidence = {
   title: string;
   field: string;
   quote: string;
+  role?: string;
+  calculation?: {
+    id: string;
+    mapping_id: string;
+    record_id: string;
+    version: number;
+    formula: string;
+    n: number;
+    value: number;
+    unit: string;
+    group: string;
+  };
   snapshot: Record<string, unknown>;
 };
 type Reminder = {
@@ -56,6 +71,12 @@ type Job = {
   attempts: number;
   error: string;
   source_count: number;
+  trace?: {
+    searched?: { id: string; title: string; version: number; reason: string }[];
+    selected: string[];
+    cited?: string[];
+    lookup?: string;
+  };
   result: { summary?: string };
   created_at: string;
 };
@@ -68,18 +89,39 @@ export function TrackingCard({ project }: { project: Project }) {
     queryKey: ["tracking", project.id],
     queryFn: () => api<Tracking>("/projects/" + project.id + "/tracking"),
   });
+  const config = useQuery({
+    queryKey: ["assistant-config"],
+    enabled: open,
+    queryFn: () =>
+      api<{ configured: boolean; model: string }>("/assistant/config"),
+  });
+  const scope = useQuery({
+    queryKey: ["research", "scope", project.id],
+    enabled: open,
+    queryFn: () =>
+      api<{ records: { id: string; title: string; version: number }[] }>(
+        "/projects/" + project.id + "/research-state",
+      ),
+  });
   const save = useMutation({
-    mutationFn: (enabled: boolean) =>
+    mutationFn: (enabled: boolean | "stop") =>
       write<Tracking>("/projects/" + project.id + "/tracking", "PATCH", {
-        enabled,
-        focus: enabled ? focus : result.data!.focus,
+        enabled: enabled === true,
+        stop: enabled === "stop",
+        focus: enabled === "stop" ? "" : enabled ? focus : result.data!.focus,
         expected_version: result.data!.version,
       }),
     onSuccess: (value) => {
       client.setQueryData(["tracking", project.id], value);
       client.invalidateQueries({ queryKey: ["research"] });
       setOpen(false);
-      message.success(value.enabled ? "已开启 AI 跟进" : "已暂停 AI 跟进");
+      message.success(
+        value.enabled
+          ? "已开启 AI 跟进"
+          : value.stopped
+            ? "已停止跟进并撤回授权"
+            : "已暂停 AI 跟进",
+      );
     },
   });
   const configure = () => {
@@ -123,7 +165,9 @@ export function TrackingCard({ project }: { project: Project }) {
               <i />
               {result.data?.enabled
                 ? "正在跟进 · 本课题已提交记录"
-                : "跟进已暂停"}
+                : result.data?.stopped
+                  ? "已撤回授权"
+                  : "跟进已暂停"}
             </span>
             <Button
               type="text"
@@ -134,6 +178,16 @@ export function TrackingCard({ project }: { project: Project }) {
             >
               设置重点
             </Button>
+            {!!result.data?.version && !result.data.stopped && (
+              <Button
+                type="text"
+                size="small"
+                disabled={save.isPending}
+                onClick={() => save.mutate("stop")}
+              >
+                停止并撤权
+              </Button>
+            )}
           </div>
         </>
       )}
@@ -146,12 +200,38 @@ export function TrackingCard({ project }: { project: Project }) {
         onCancel={() => !save.isPending && setOpen(false)}
         onOk={() => save.mutate(true)}
         confirmLoading={save.isPending}
+        okButtonProps={{ disabled: !scope.data || !config.data?.configured }}
         okText="确认开启"
         cancelText="取消"
       >
+        {config.data?.configured ? (
+          <p>将使用 {config.data.model}</p>
+        ) : (
+          <Alert
+            type="info"
+            message="未连接模型。仍可在本地核对依据、复算原表、手工保存方案和检查方法。"
+          />
+        )}
         <p className="tracking-consent">
-          开启后，允许将本课题的目标及相关已提交记录发送至当前配置的模型，核查新结果与历史依据。草稿不参与分析。
+          确认后，允许将本课题目标、标准、跟进重点、相关正式记录、确认的对象关系、计算、方案和适用经验发送至当前配置的模型。草稿不参与。资料不足时可在同一范围内补查一次。
         </p>
+        <details className="tracking-consent">
+          <summary>
+            预览授权范围 · {scope.data?.records.length ?? "…"}{" "}
+            条正式记录及今后的提交
+          </summary>
+          <p>
+            {project.goal} {project.criteria}
+          </p>
+          {scope.data?.records.map((row) => (
+            <p key={row.id}>
+              <Link target="_blank" to={"/records/" + row.id}>
+                {row.title} · v{row.version}
+              </Link>
+            </p>
+          ))}
+          {scope.isError && <p>无法查看范围，请重新打开后再确认。</p>}
+        </details>
         <label className="tracking-label">
           跟进重点
           <Input.TextArea
@@ -164,7 +244,7 @@ export function TrackingCard({ project }: { project: Project }) {
           />
         </label>
         <p className="tracking-consent">
-          首次开启会先复核最近一条已提交记录，之后在新提交或修订时自动分析。可以随时暂停。
+          首次开启会先复核最近一条已提交记录，之后在新提交或修订时自动分析。可以随时暂停，恢复时补查未处理的变更。
         </p>
         {save.error && (
           <Alert type="error" showIcon message={save.error.message} />
@@ -275,6 +355,12 @@ export function NotificationPanel({
                 <ArrowUpRight size={14} />
               </button>
               <p>{item.reason}</p>
+              {!compact && (
+                <>
+                  <p>建议 · {item.suggestion}</p>
+                  <p>限制 · {item.limitations}</p>
+                </>
+              )}
               {item.validity === "stale" && (
                 <div className="stale-note">依据已有更新，需重新核对</div>
               )}
@@ -327,6 +413,12 @@ export function NotificationPanel({
         footer={
           selected && (
             <>
+              {selected.validity === "valid" && (
+                <DesignButton
+                  projectId={selected.project_id}
+                  notificationId={selected.id}
+                />
+              )}
               <Link
                 to={"/projects/" + selected.project_id}
                 onClick={() => setSelected(undefined)}
@@ -370,9 +462,24 @@ export function NotificationPanel({
                 <div>
                   <BookOpen size={15} />
                   <strong>{source.title}</strong>
-                  <small>版本 {source.version}</small>
+                  <small>
+                    {source.role || "依据"} · 版本 {source.version}
+                  </small>
                 </div>
                 <blockquote>{source.quote}</blockquote>
+                {source.calculation && (
+                  <section>
+                    <p>
+                      {source.calculation.group} · {source.calculation.formula}{" "}
+                      · {source.calculation.value} {source.calculation.unit} ·
+                      n={source.calculation.n}
+                    </p>
+                    <CalculationSource
+                      projectId={selected.project_id}
+                      result={source.calculation}
+                    />
+                  </section>
+                )}
                 <Collapse
                   ghost
                   items={[
@@ -488,13 +595,29 @@ export function AnalysisPanel({
               } as Record<string, string>
             )[job.status] || job.status}
           </div>
-          {job.result.summary && (
+          {job.status === "succeeded" && job.result.summary && (
             <p className="analysis-copy">{job.result.summary}</p>
           )}
           {job.source_count > 0 && (
             <small className="analysis-count">
               本次核对 {job.source_count} 条已提交记录
             </small>
+          )}
+          {job.trace?.searched && (
+            <details className="analysis-copy">
+              <summary>检索范围与证据选择</summary>
+              {job.trace.lookup && <p>已补查一次 · {job.trace.lookup}</p>}
+              {job.trace.searched.map((s) => (
+                <p key={s.id}>
+                  {job.trace?.cited?.includes(s.id)
+                    ? "已引用"
+                    : job.trace?.selected.includes(s.id)
+                      ? "已选"
+                      : "已检索"}{" "}
+                  · {s.title} v{s.version} · {s.reason}
+                </p>
+              ))}
+            </details>
           )}
           {job.error && ["failed", "queued"].includes(job.status) && (
             <p className="analysis-error">{job.error}</p>

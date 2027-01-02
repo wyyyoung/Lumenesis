@@ -29,6 +29,9 @@ import {
   Status,
 } from "../components";
 import { NotificationPanel, TrackingCard } from "../research";
+import { Calculations } from "../calculations";
+import { Decisions, DecisionNotices } from "../decisions";
+import { ResearchState } from "../research-state";
 
 import { useInsights } from "../insights-api";
 import { ThoughtGraph } from "../thought-graph";
@@ -318,9 +321,7 @@ export function ProjectDetailPage() {
 function ProjectSpace({ project }: { project: Project }) {
   const [url, setUrl] = useSearchParams();
   const [edit, setEdit] = useState(false);
-  const [tab, setTab] = useState(
-    url.get("tab") === "literature" ? "literature" : "overview",
-  );
+  const [tab, setTab] = useState(url.get("tab") || "overview");
   const focus = url.get("record");
   function setFocus(id: string) {
     const next = new URLSearchParams(url);
@@ -342,6 +343,14 @@ function ProjectSpace({ project }: { project: Project }) {
   const rows = section
     ? items.filter((item) => item.excerpts?.[section] || item[section].trim())
     : items;
+
+  function changeTab(key: string) {
+    setTab(key);
+    const next = new URLSearchParams(url);
+    if (key === "overview") next.delete("tab");
+    else next.set("tab", key);
+    setUrl(next, { replace: true, preventScrollReset: true });
+  }
 
   function focusRecord(id: string) {
     setFocus(id);
@@ -380,6 +389,7 @@ function ProjectSpace({ project }: { project: Project }) {
           { key: "literature", label: "文献库 · " + papers.length },
           { key: "questions", label: "研究问题与判断" },
           { key: "methods", label: "方法与经验" },
+          { key: "calculations", label: "原表复算" },
         ].map(({ key, label }) => (
           <button
             key={key}
@@ -387,7 +397,7 @@ function ProjectSpace({ project }: { project: Project }) {
             role="tab"
             aria-selected={tab === key}
             tabIndex={tab === key ? 0 : -1}
-            onClick={() => setTab(key)}
+            onClick={() => changeTab(key)}
             onKeyDown={(event) => {
               const button = event.currentTarget;
               const next =
@@ -408,7 +418,7 @@ function ProjectSpace({ project }: { project: Project }) {
           </button>
         ))}
       </div>
-      <div hidden={tab === "literature"}>
+      <div hidden={tab === "literature" || tab === "calculations" || !!section}>
         <QuickEntry
           projectId={project.id}
           onCreated={(record) => focusRecord(record.id)}
@@ -421,7 +431,13 @@ function ProjectSpace({ project }: { project: Project }) {
         evidence={evidence.data?.items || []}
         onClose={() => setPaperId(undefined)}
       />
-      {tab === "literature" ? (
+      {tab === "questions" && <ResearchState projectId={project.id} />}
+      {(tab === "questions" || tab === "methods") && (
+        <Decisions key={tab} projectId={project.id} section={tab} />
+      )}
+      {tab === "calculations" ? (
+        <Calculations projectId={project.id} />
+      ) : tab === "literature" ? (
         <ProjectLibrary projectId={project.id} onPaper={setPaperId} />
       ) : insights.isPending ? (
         <Loading />
@@ -438,7 +454,7 @@ function ProjectSpace({ project }: { project: Project }) {
                   <button
                     type="button"
                     className="open-library"
-                    onClick={() => setTab("literature")}
+                    onClick={() => changeTab("literature")}
                   >
                     <BookOpen size={15} /> {papers.length} 篇文献 ·{" "}
                     {items.length} 条记录 <ArrowUpRight size={14} />
@@ -479,7 +495,7 @@ function ProjectSpace({ project }: { project: Project }) {
                   key={selected.record_id}
                   projectId={project.id}
                   recordId={selected.record_id}
-                  onLibrary={() => setTab("literature")}
+                  onLibrary={() => changeTab("literature")}
                 />
               )}
             </section>
@@ -568,6 +584,7 @@ function ProjectSpace({ project }: { project: Project }) {
             </section>
             <TrackingCard project={project} />
           </div>
+          <DecisionNotices projectId={project.id} />
           <NotificationPanel projectId={project.id} />
         </>
       )}

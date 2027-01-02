@@ -35,6 +35,7 @@
 }
 .tracking-bottom {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   margin-top: 16px;
@@ -344,4 +345,63 @@
   .reminder-actions {
     gap: 10px;
   }
+}
+.rs-body,
+.rs-link {
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.rs-body.card {
+  margin-bottom: 16px;
+}
+.rs-body summary,
+.analysis-copy summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 500;
+}
+.rs-body details {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.rs-body details details {
+  padding: 8px 12px;
+}
+.rs-body p,
+.rs-link p {
+  color: var(--muted);
+  white-space: pre-wrap;
+  margin: 6px 0 12px;
+}
+.rs-body blockquote,
+.rs-link blockquote {
+  border-left: 3px solid #aac6ec;
+  background: #f5f8fc;
+  padding: 7px 12px;
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.rs-body small {
+  color: var(--muted);
+}
+.rs-body .ant-btn {
+  margin: 4px;
+}
+.rs-link fieldset {
+  border: 1px solid var(--line);
+  min-width: 0;
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 10px;
+}
+.rs-link legend {
+  color: var(--primary);
+  font-weight: 600;
+  padding: 0 4px;
+}
+.rs-link .ant-select {
+  width: 100%;
+  margin-bottom: 8px;
 }
